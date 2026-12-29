@@ -1080,8 +1080,7 @@ function loadEmgrand(){
       /* the scan carries its own Egyptian plate on both ends, so no extra mesh */
       swapped++;
     }
-    window.__build = 'pi3';
-    window.__emgrand = { swapped, scale: +scale.toFixed(3), tris: Math.round(tris), rot: +src.rotation.y.toFixed(2) };
+    window.__emgrand = { swapped, scale: +scale.toFixed(3), tris: Math.round(tris) };
   }, undefined, (e) => { window.__emgrand = { error: String((e && e.message) || e) }; });
 }
 loadEmgrand();
