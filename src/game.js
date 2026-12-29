@@ -1058,9 +1058,8 @@ function loadEmgrand(){
     const longest = Math.max(s0.x, s0.z);
     const scale = 4.62 / longest;
     src.scale.setScalar(scale);
-    // no yaw correction: the scan's nose already points along the car's forward.
-    // Measured in isolation (+z end = grille) and in the chase view (rotation 0
-    // puts the tail lights and the plate toward the camera, PI puts the grille).
+    // the scan's nose sits at +z and the car's forward is -z, so the instance
+    // gets a half turn; the source scene stays unrotated so the turn is not doubled
     src.updateMatrixWorld(true);
     const b1 = new THREE.Box3().setFromObject(src);
     const c1 = b1.getCenter(new THREE.Vector3());
@@ -1073,7 +1072,7 @@ function loadEmgrand(){
       if (c.typeKey !== 'emgrand' || !c.glbSlot) continue;
       if (c.glbSlot.children.length) continue;
       const inst = src.clone(true);
-      inst.rotation.y = 0;   // no yaw correction; see above
+      inst.rotation.y = Math.PI;   // nose at +z in the scan, car forward is -z
       c.glbSlot.add(inst);
       if (c.bodyMesh) c.bodyMesh.visible = false;
       if (c.wheels) for (const w of c.wheels) w.pivot.visible = false;  // the model has its own
