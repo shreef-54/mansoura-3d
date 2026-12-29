@@ -129,6 +129,34 @@ function updateDust(dt){
 
 /* ---------------- world ---------------- */
 const world = buildWorld(scene);
+/* ---------------- the road has no end ----------------
+   The city is one tile. Two more copies of the same geometry sit exactly one
+   tile behind and one tile ahead, so when the car runs out of the middle copy
+   it is moved a whole tile, and the world it lands in is the same world.
+   Nothing is generated at run time, so there is no hitch at the seam. */
+const LOOP_LEN = 2 * CITY;
+for (const dz of [-LOOP_LEN, LOOP_LEN]){
+  const copy = world.group.clone(true);
+  copy.position.z = dz;
+  copy.traverse(o => { if (o.isMesh){ o.frustumCulled = true; o.castShadow = false; } });
+  scene.add(copy);
+}
+function wrapRoad(){
+  const c = player.car;
+  if (!c || player.onFoot) return;
+  const lim = CITY - 25;
+  if (c.z > -lim && c.z < lim) return;
+  const d = c.z < 0 ? LOOP_LEN : -LOOP_LEN;
+  c.z += d;
+  for (const t of cars){
+    if (t.isPlayer) continue;
+    t.z += d;
+    if (t.group) t.group.position.z += d;
+    if (t.ai && t.ai.axis === 'z') t.ai.pos += d;
+  }
+  camera.position.z += d;
+  carLamp.position.z += d;
+}
 const { colliders, stops, blockRects, bounds } = world;
 const fx = createFx(scene, { headlightPool: false });
 /* a warm lamp riding behind the player's car: at night the paint read as a
@@ -997,6 +1025,7 @@ function frame(){
   if (fpsT > 0.5){ fps = frames / fpsT; frames = 0; fpsT = 0; }
 
   if (player.onFoot) updateFoot(dt); else updatePlayerCar(dt);
+  wrapRoad();
   updateTraffic(dt);
   updatePolice(dt);
   updatePeds(dt);

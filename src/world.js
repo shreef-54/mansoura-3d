@@ -16,6 +16,11 @@ const BLOCK_GAP = 4;                 // sidewalk width
 
 /* ------------------------------------------------------------------ */
 export function buildWorld(scene, onProgress = () => {}){
+  /* everything except the sky goes into one group, so the whole city can be
+     repeated or moved as a unit (the endless road repeats it one tile back
+     and one tile forward) */
+  const root = new THREE.Group();
+  scene.add(root);
   const colliders = [];
   const stops = [];
   const blockRects = [];
@@ -38,7 +43,7 @@ export function buildWorld(scene, onProgress = () => {}){
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, -0.02, WATER_Z + gDepth / 2);
   ground.receiveShadow = true;
-  scene.add(ground);
+  root.add(ground);
 
   /* ---------------- roads ---------------- */
   const roadLen = 2 * (CITY + 40);
@@ -249,7 +254,7 @@ export function buildWorld(scene, onProgress = () => {}){
       );
       dome.position.set(cx, 10.8, cz);
       dome.castShadow = true;
-      scene.add(dome);
+      root.add(dome);
       // minaret
       solid.box(cx + 15, 11, cz - 8, 3.4, 22, 3.4, cream);
       solid.box(cx + 15, 22.4, cz - 8, 5, 0.7, 5, C('#e0d6bd'));
@@ -335,7 +340,7 @@ export function buildWorld(scene, onProgress = () => {}){
       const m = new THREE.Mesh(g, mat);
       m.position.set(x + Math.sin(rotY + flip) * 0.03, y, z + Math.cos(rotY + flip) * 0.03);
       m.rotation.y = rotY + flip;
-      scene.add(m);
+      root.add(m);
     }
   }
   function sign(x, z, name, rotY = 0){
@@ -446,7 +451,7 @@ export function buildWorld(scene, onProgress = () => {}){
       const a = k * Math.PI / 2;
       f.position.set(TWX + Math.sin(a) * 3.24, 19.6, TWZ + Math.cos(a) * 3.24);
       f.rotation.y = a;
-      scene.add(f);
+      root.add(f);
     }
     addCol(TWX - 8, TWX + 8, TWZ - 8, TWZ + 8);
     stops.push({ name: 'برج الساعة', x: TWX, z: TWZ });
@@ -464,7 +469,7 @@ export function buildWorld(scene, onProgress = () => {}){
       emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.5
     }));
     m.position.set(x, 7, z + 6.2);
-    scene.add(m);
+    root.add(m);
     addCol(x - 20, x + 20, z - 6, z + 6);
     stops.push({ name: 'جامعة المنصورة', x, z: z + 10 });
   })();
@@ -480,7 +485,7 @@ export function buildWorld(scene, onProgress = () => {}){
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.12, WATER_Z - 165);
-  scene.add(water);
+  root.add(water);
 
   const waterStreakTex = waterStreakTexture();
   const streaks = new THREE.Mesh(
@@ -493,7 +498,7 @@ export function buildWorld(scene, onProgress = () => {}){
   streaks.rotation.x = -Math.PI / 2;
   streaks.position.set(0, 0.02, WATER_Z - 165);
   streaks.renderOrder = 1;
-  scene.add(streaks);
+  root.add(streaks);
 
   // far bank, with the city's lights strung along it
   solid.box(0, 1.5, WATER_Z - 330, 1600, 3, 90, C('#8d8a78'));
@@ -506,7 +511,7 @@ export function buildWorld(scene, onProgress = () => {}){
   );
   bankLights.position.set(0, 12, WATER_Z - 336);
   bankLights.renderOrder = 1;
-  scene.add(bankLights);
+  root.add(bankLights);
   for (let i = 0; i < 30; i++){
     const bx = -750 + i * 52 + rnd() * 20;
     solid.box(bx, 10 + rnd() * 18, WATER_Z - 350 - rnd() * 50, 26 + rnd() * 26, 18 + rnd() * 30, 26, C('#9b968a'));
@@ -527,7 +532,7 @@ export function buildWorld(scene, onProgress = () => {}){
     g.add(m);
     g.position.set(-400 + i * 180 + rnd() * 40, 0, WATER_Z - 40 - rnd() * 90);
     g.rotation.y = rnd() * 6.28;
-    scene.add(g);
+    root.add(g);
     feluccas.push({ g, phase: rnd() * 6.28, x0: g.position.x, z0: g.position.z });
   }
 
@@ -579,7 +584,7 @@ export function buildWorld(scene, onProgress = () => {}){
     if (!b.empty){
       const m = new THREE.Mesh(b.build(), mat);
       m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = receive;
-      scene.add(m); return m;
+      root.add(m); return m;
     }
     return null;
   };
@@ -594,5 +599,5 @@ export function buildWorld(scene, onProgress = () => {}){
   const bounds = { x0: -CITY - 6, x1: CITY + 6, z0: WATER_Z + 2.2, z1: CITY + 6 };
 
   onProgress(1);
-  return { colliders, stops, blockRects, water, waterTex, waterStreakTex, clockTex: clockTexOut, feluccas, propSpots, bounds };
+  return { group: root, colliders, stops, blockRects, water, waterTex, waterStreakTex, clockTex: clockTexOut, feluccas, propSpots, bounds };
 }
