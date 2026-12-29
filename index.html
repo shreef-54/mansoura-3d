@@ -37,6 +37,11 @@
   #objTitle{font-weight:700;font-size:14px}
   #objDist{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 
+  #wanted{top:calc(104px + env(safe-area-inset-top));inset-inline-start:12px;padding:7px 12px;display:none;
+    border-color:rgba(255,90,77,.55);color:#ffd9d4;font-weight:700;font-size:13px}
+  #wanted.on{display:block;animation:pulse 1s infinite alternate}
+  @keyframes pulse{from{background:rgba(120,20,16,.55)}to{background:rgba(200,40,30,.8)}}
+
   /* minimap */
   #mapWrap{bottom:calc(14px + env(safe-area-inset-bottom));inset-inline-end:12px;padding:6px;border-radius:16px}
   #map{display:block;width:118px;height:118px;border-radius:11px;background:#1b2430}
@@ -94,6 +99,8 @@
     <div id="objDist">—</div>
   </div>
 </div>
+
+<div id="wanted" class="hud card">الشرطة وراك!</div>
 
 <div id="mapWrap" class="hud card"><canvas id="map" width="236" height="236"></canvas></div>
 
