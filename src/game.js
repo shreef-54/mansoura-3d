@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, ROADS, HALF, CORNICHE_Z, CITY } from './world.js';
 import { makeCar, CAR_TYPES } from './cars.js';
-import { skyTexture, drawClock } from './tex.js';
+import { skyTexture, daySkyTexture, drawClock } from './tex.js';
 import { createFx } from './fx.js';
 import { GLTFLoader } from './GLTFLoader.js';
 import { createAudio } from './audio.js';
@@ -23,15 +23,15 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
    sheen can bloom toward white without clipping to milk. Exposure is tuned
    for the night scene (step 8). */
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
-renderer.setClearColor(0x05070c, 1);
+renderer.toneMappingExposure = 1.0;
+renderer.setClearColor(0x9dc4e6, 1);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x111826, 130, 640);
+scene.fog = new THREE.Fog(0xbcd6ea, 220, 1100);
 /* fog colour is tinted per-frame by view direction (step 6): warmer and a
    touch brighter looking into the lit city, darker blue-black over the Nile */
-const FOG_RIVER = new THREE.Color(0x060a12);
-const FOG_CITY = new THREE.Color(0x1a140f);
+const FOG_RIVER = new THREE.Color(0xa9cae4);
+const FOG_CITY = new THREE.Color(0xd2dde4);
 const _fogTarget = new THREE.Color();
 const _camFwd = new THREE.Vector3();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 1000);
@@ -40,9 +40,9 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 1000);
    dim blue hemisphere, cool moonlight as the one shadow caster, and a low
    warm bounce from the lit city side. Emissive windows/shops/signs and the
    PMREM sky do the rest — no per-lamp point lights (budget). */
-const hemi = new THREE.HemisphereLight(0x2e415e, 0x191411, 0.55);
+const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x6b6153, 1.15);
 scene.add(hemi);
-const moon = new THREE.DirectionalLight(0xa9c4e8, 0.6);
+const moon = new THREE.DirectionalLight(0xfff8ee, 2.5);
 moon.position.set(-120, 160, 90);
 scene.add(moon);
 /* 2048 shadow map over a tight ortho box that follows the player, so
@@ -59,7 +59,7 @@ moon.shadow.bias = -0.0004;
 moon.shadow.normalBias = 0.35;
 moon.shadow.radius = 2;
 scene.add(moon.target);
-const MOON_OFF = new THREE.Vector3(-70, 120, -45); /* high, over the Nile side */
+const MOON_OFF = new THREE.Vector3(-95, 150, -70); /* the sun, high over the Nile side */
 function updateMoon(){
   const px = player.onFoot ? player.fx : player.car.x;
   const pz = player.onFoot ? player.fz : player.car.z;
@@ -67,7 +67,7 @@ function updateMoon(){
   moon.position.set(sx + MOON_OFF.x, MOON_OFF.y, sz + MOON_OFF.z);
   moon.target.position.set(sx, 0, sz);
 }
-const cityGlow = new THREE.DirectionalLight(0xffb469, 0.16);
+const cityGlow = new THREE.DirectionalLight(0xffe6c2, 0.25);
 cityGlow.position.set(90, 45, 150);
 scene.add(cityGlow);
 
@@ -78,7 +78,7 @@ scene.add(cityGlow);
    no second CubeCamera capture is rendered. */
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envSrc = skyTexture();
+  const envSrc = daySkyTexture();
   envSrc.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = pmrem.fromEquirectangular(envSrc).texture;
   scene.environmentIntensity = 0.5;
@@ -423,8 +423,11 @@ bindTouch('tRight', 'right');
 bindTouch('tHand', 'hand');
 $('btnPause').addEventListener('click', (e) => { e.preventDefault(); camMode = 0; toast('وقفة'); });
 $('btnCam').addEventListener('click', (e) => { e.preventDefault(); camMode = (camMode + 1) % 3; });
-$('btnHide').addEventListener('click', (e) => { e.preventDefault(); document.body.classList.toggle('noui'); $('btnHide').classList.toggle('on', document.body.classList.contains('noui')); });
-$('haz').addEventListener('click', (e) => { e.preventDefault(); input.hazard = !input.hazard; $('haz').classList.toggle('on', input.hazard); });
+$('btnMute').addEventListener('click', (e) => { e.preventDefault(); muted = !muted; $('btnMute').classList.toggle('on', muted); });
+$('btnHorn2').addEventListener('click', (e) => { e.preventDefault(); horn(); });
+$('btnCam2').addEventListener('click', (e) => { e.preventDefault(); camMode = (camMode + 1) % 3; });
+$('btnHide2').addEventListener('click', (e) => { e.preventDefault(); document.body.classList.toggle('noui'); $('btnHide2').classList.toggle('on', document.body.classList.contains('noui')); });
+if ($('haz')) $('haz').addEventListener('click', (e) => { e.preventDefault(); input.hazard = !input.hazard; $('haz').classList.toggle('on', input.hazard); });
 $('tEnter').addEventListener('click', (e) => { e.preventDefault(); toggleVehicle(); });
 $('tHorn').addEventListener('click', (e) => { e.preventDefault(); horn(); });
 
@@ -903,7 +906,7 @@ function updateHUD(dt){
     indLEl.classList.toggle('on', !!left);
     indREl.classList.toggle('on', !!right);
   }
-  carNameEl.textContent = inCar ? player.car.name : 'ماشي على رجلك';
+  if (carNameEl) carNameEl.textContent = inCar ? player.car.name : 'ماشي على رجلك';
 
   if (performance.now() < toastUntil){
     objDistEl.textContent = '';
@@ -1066,6 +1069,37 @@ function loadEmgrand(){
     src.position.x -= c1.x;
     src.position.z -= c1.z;
     src.position.y -= b1.min.y;
+    /* The scan ships one material with no base colour texture at all: just a
+       metalness/roughness map, which renders as dull dark metal. Give it a dark
+       car paint and a gloss instead, and it reads as a painted body. */
+    const paint = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0.048, 0.052, 0.060),
+      metalness: 0.15, roughness: 0.50, envMapIntensity: 0.30
+    });
+    src.traverse(o => { if (o.isMesh) o.material = paint; });
+    /* tail lights: a tapered lens that follows the boot and wraps the quarter,
+       dark red glass with a dim light behind it, not a flat glowing block */
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: 0x4a0808, emissive: 0x8f0b06, emissiveIntensity: 0.55,
+      roughness: 0.22, metalness: 0.05
+    });
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0x3a0303, emissive: 0xd21208, emissiveIntensity: 0.85, roughness: 0.4
+    });
+    const lensShape = new THREE.Shape();
+    lensShape.moveTo(0.00, 0.000);
+    lensShape.lineTo(0.30, 0.012);
+    lensShape.lineTo(0.335, 0.075);
+    lensShape.lineTo(0.325, 0.108);
+    lensShape.lineTo(0.02, 0.092);
+    lensShape.lineTo(0.00, 0.070);
+    lensShape.closePath();
+    const lensGeo = new THREE.ExtrudeGeometry(lensShape, {
+      depth: 0.028, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012,
+      bevelSegments: 2, curveSegments: 4
+    });
+    const coreGeo = new THREE.BoxGeometry(0.20, 0.035, 0.02);
+    const wrapGeo = new THREE.BoxGeometry(0.035, 0.085, 0.10);
     let swapped = 0, tris = 0;
     src.traverse(o => { if (o.isMesh && o.geometry && o.geometry.index) tris += o.geometry.index.count / 3; });
     for (const c of cars){
@@ -1074,6 +1108,19 @@ function loadEmgrand(){
       const inst = src.clone(true);
       inst.rotation.y = Math.PI;   // nose at +z in the scan, car forward is -z
       c.glbSlot.add(inst);
+      for (const sx of [-1, 1]){
+        const lens = new THREE.Mesh(lensGeo, lensMat);
+        lens.name = 'taillamp';
+        lens.position.set(sx * 0.60, 0.845, 2.245);
+        if (sx > 0) lens.scale.x = -1;      // mirror to the other side
+        c.glbSlot.add(lens);
+        const core = new THREE.Mesh(coreGeo, coreMat);
+        core.position.set(sx * 0.44, 0.898, 2.272);
+        c.glbSlot.add(core);
+        const wrap = new THREE.Mesh(wrapGeo, lensMat);
+        wrap.position.set(sx * 0.845, 0.898, 2.205);
+        c.glbSlot.add(wrap);
+      }
       /* hide the whole procedural body, not just its main mesh: the plates,
          the rear light bars and the indicators are separate meshes and they
          were still drawing as red rectangles under the model */

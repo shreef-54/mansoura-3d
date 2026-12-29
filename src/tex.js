@@ -30,6 +30,47 @@ const AR_FONT = '"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif';
    Night sky painted for the sphere (and reused as the PMREM environment):
    canvas middle = horizon. Dark blue-black zenith, warm city glow hugging
    the horizon, seeded stars fading toward the horizon, one moon. */
+/* daylight sky: bright blue zenith, pale hazy horizon, a warm sun disc low on
+   one side, soft cloud bands. Drawn once and used both as the dome and as the
+   PMREM source, so reflections and sky agree. */
+export function daySkyTexture(){
+  const W = 2048, H = 1024;
+  const c = cv(W, H), x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.00, '#1d63c4');
+  g.addColorStop(0.30, '#3f8ada');
+  g.addColorStop(0.46, '#8fbde8');
+  g.addColorStop(0.52, '#d6e6f2');
+  g.addColorStop(0.58, '#c9d6dc');
+  g.addColorStop(0.72, '#9aa6ad');
+  g.addColorStop(1.00, '#6f7a82');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  // sun low over the Nile side: a hot core and a wide halo
+  const sx = W * 0.30, sy = H * 0.40;
+  const halo = x.createRadialGradient(sx, sy, 10, sx, sy, 520);
+  halo.addColorStop(0, 'rgba(255,250,235,.95)');
+  halo.addColorStop(0.10, 'rgba(255,246,222,.55)');
+  halo.addColorStop(0.45, 'rgba(255,238,205,.16)');
+  halo.addColorStop(1, 'rgba(255,235,200,0)');
+  x.fillStyle = halo; x.fillRect(0, 0, W, H);
+  x.beginPath(); x.arc(sx, sy, 26, 0, Math.PI * 2);
+  x.fillStyle = 'rgba(255,252,244,.98)'; x.fill();
+
+  // soft cumulus bands near the horizon
+  const r = mulberry32(7);
+  for (let i = 0; i < 26; i++){
+    const bx = r() * W, by = H * (0.40 + r() * 0.13), br = 60 + r() * 170;
+    const rg = x.createRadialGradient(bx, by, 4, bx, by, br);
+    rg.addColorStop(0, `rgba(255,255,255,${0.30 + r() * 0.25})`);
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.save(); x.translate(bx, by); x.scale(1, 0.34); x.translate(-bx, -by);
+    x.fillStyle = rg; x.fillRect(bx - br, by - br, br * 2, br * 2);
+    x.restore();
+  }
+  return mkTex(c, 1, 1);
+}
+
 export function skyTexture(){
   const W = 2048, H = 1024;
   const c = cv(W, H), x = c.getContext('2d');
