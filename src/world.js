@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Builder, C } from './build.js';
 import {
-  facadeTexture, shopAtlas, asphaltTexture, pavementTexture, waterTexture,
+  facadeTextures, shopAtlas, shopEmissive, asphaltTexture, asphaltRoughnessTexture, pavementTexture, waterTexture,
   streetSignTexture, billboardTexture, clockTexture, mulberry32, skyTexture
 } from './tex.js';
 
@@ -20,6 +20,7 @@ export function buildWorld(scene, onProgress = () => {}){
   const blockRects = [];
 
   const solid = new Builder();       // vertex-coloured, untextured
+  const glow  = new Builder();       // lamp heads (unlit bright)
   const pave  = new Builder();       // pavement texture
   const road  = new Builder();       // asphalt texture
   const shop  = new Builder();       // shopfront atlas
@@ -31,10 +32,11 @@ export function buildWorld(scene, onProgress = () => {}){
   /* ---------------- ground ---------------- */
   const gDepth = (CITY + 60) - WATER_Z;
   const groundGeo = new THREE.PlaneGeometry(1600, gDepth);
-  const groundMat = new THREE.MeshLambertMaterial({ color: 0x8f8a7c });
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0x77705f, roughness: 1.0, metalness: 0.0 });
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, -0.02, WATER_Z + gDepth / 2);
+  ground.receiveShadow = true;
   scene.add(ground);
 
   /* ---------------- roads ---------------- */
@@ -47,8 +49,8 @@ export function buildWorld(scene, onProgress = () => {}){
   }
 
   /* lane dashes + crosswalks */
-  const white = C('#e8e4d8');
-  const yellow = C('#d8b23a');
+  const white = C('#a9a498');
+  const yellow = C('#9a7c2e');
   for (const x of ROADS){
     for (let z = -CITY; z < CITY; z += 11){
       if (ROADS.some(r => Math.abs(z - r) < HALF + 5)) continue;
@@ -175,9 +177,10 @@ export function buildWorld(scene, onProgress = () => {}){
       // dome
       const dome = new THREE.Mesh(
         new THREE.SphereGeometry(7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-        new THREE.MeshLambertMaterial({ color: 0x2e7d5b })
+        new THREE.MeshStandardMaterial({ color: 0x2e7d5b, roughness: 0.45, metalness: 0.18, envMapIntensity: 0.7 })
       );
       dome.position.set(cx, 10.8, cz);
+      dome.castShadow = true;
       scene.add(dome);
       // minaret
       solid.box(cx + 15, 11, cz - 8, 3.4, 22, 3.4, cream);
@@ -251,11 +254,14 @@ export function buildWorld(scene, onProgress = () => {}){
   function lamp(x, z, dir = 1){
     solid.box(x, 3.2, z, 0.16, 6.4, 0.16, C('#8d9299'));
     solid.box(x, 6.35, z + dir * 0.9, 0.14, 0.14, 1.8, C('#8d9299'));
-    solid.box(x, 6.2, z + dir * 1.8, 0.7, 0.28, 0.4, C('#f5e9c4'));
+    glow.box(x, 6.2, z + dir * 1.8, 0.7, 0.28, 0.4, C('#ffd9a0'));
     addCol(x - 0.2, x + 0.2, z - 0.2, z + 0.2);
   }
-  function panel(tex, w, h, x, y, z, rotY){
-    const mat = new THREE.MeshLambertMaterial({ map: tex });
+  function panel(tex, w, h, x, y, z, rotY, glow = 0.15){
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex, roughness: 0.55, metalness: 0.0,
+      emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: glow
+    });
     const g = new THREE.PlaneGeometry(w, h);
     for (const flip of [0, Math.PI]){
       const m = new THREE.Mesh(g, mat);
@@ -269,7 +275,7 @@ export function buildWorld(scene, onProgress = () => {}){
     solid.box(x, 1.6, z, 0.14, 3.2, 0.14, C('#8d9299'));
   }
   function billboard(x, z, title, sub, rotY){
-    panel(billboardTexture(title, sub), 12, 6, x, 9, z, rotY);
+    panel(billboardTexture(title, sub), 12, 6, x, 9, z, rotY, 0.5);
     solid.box(x, 4.5, z, 0.6, 9, 0.6, C('#6f7378'));
   }
 
@@ -361,7 +367,10 @@ export function buildWorld(scene, onProgress = () => {}){
     solid.prism(TWX, 27.9, TWZ, 0.35, 0.05, 2.6, 6, C('#d4af37'), 0, C('#d4af37'));
     // clock faces
     const ct = clockTexture();
-    const cm = new THREE.MeshLambertMaterial({ map: ct });
+    const cm = new THREE.MeshStandardMaterial({
+      map: ct, roughness: 0.4, metalness: 0.0,
+      emissive: 0xffffff, emissiveMap: ct, emissiveIntensity: 0.8
+    });
     for (let k = 0; k < 4; k++){
       const f = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), cm);
       const a = k * Math.PI / 2;
@@ -380,7 +389,10 @@ export function buildWorld(scene, onProgress = () => {}){
     solid.box(x, 5, z, 40, 10, 12, C('#e3d9c2'), { su: 3.4, sv: 3 });
     solid.box(x, 11.5, z, 44, 1.6, 14, C('#c9bda2'));
     const tex = billboardTexture('جامعة المنصورة', 'Mansoura University');
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), new THREE.MeshLambertMaterial({ map: tex }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), new THREE.MeshStandardMaterial({
+      map: tex, roughness: 0.55, metalness: 0.0,
+      emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.5
+    }));
     m.position.set(x, 7, z + 6.2);
     scene.add(m);
     addCol(x - 20, x + 20, z - 6, z + 6);
@@ -390,7 +402,9 @@ export function buildWorld(scene, onProgress = () => {}){
   /* ---------------- Nile ---------------- */
   const waterGeo = new THREE.PlaneGeometry(1600, 330, 1, 1);
   const waterTex = waterTexture();
-  const waterMat = new THREE.MeshPhongMaterial({ map: waterTex, color: 0xffffff, shininess: 55, specular: 0xbfe0ee });
+  const waterMat = new THREE.MeshStandardMaterial({
+    map: waterTex, color: 0xd8e6ee, roughness: 0.13, metalness: 0.0, envMapIntensity: 1.15
+  });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.12, WATER_Z - 165);
@@ -414,7 +428,7 @@ export function buildWorld(scene, onProgress = () => {}){
     // sail
     fb.tri([0, 6.2, 0.1], [0, 11.4, 0.1], [3.4, 6.2, 0.1], [0, 0, 0, 0, 0, 0], C('#f4efe2'));
     fb.tri([0, 6.2, -0.1], [3.4, 6.2, -0.1], [0, 11.4, -0.1], [0, 0, 0, 0, 0, 0], C('#f4efe2'));
-    const m = new THREE.Mesh(fb.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(fb.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0, side: THREE.DoubleSide }));
     g.add(m);
     g.position.set(-400 + i * 180 + rnd() * 40, 0, WATER_Z - 40 - rnd() * 90);
     g.rotation.y = rnd() * 6.28;
@@ -439,18 +453,48 @@ export function buildWorld(scene, onProgress = () => {}){
   scene.add(sky);
 
   /* ---------------- finalise meshes ---------------- */
-  const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const paveMat  = new THREE.MeshLambertMaterial({ map: pavementTexture(), vertexColors: true });
-  const roadMat  = new THREE.MeshLambertMaterial({ map: asphaltTexture(), vertexColors: true });
-  const shopMat  = new THREE.MeshLambertMaterial({ map: shopAtlas(), vertexColors: true });
-  const facadeMats = facades.map((_, i) => new THREE.MeshLambertMaterial({ map: facadeTexture(i, 100 + i * 13), vertexColors: true }));
+  /* matte plaster/concrete for everything vertex-coloured and untextured */
+  const solidMat = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.35
+  });
+  /* pavement: slightly damp, so a soft sheen rather than a mirror */
+  const paveMat  = new THREE.MeshStandardMaterial({
+    map: pavementTexture(), color: 0x8f979f, vertexColors: true, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.5
+  });
+  /* wet asphalt: darkened albedo, roughness variation from the roughness
+     map (smooth puddle patches mirror the PMREM sky, rough areas stay
+     matte), and a strong environment reflection. No planar mirror. */
+  const roadMat  = new THREE.MeshStandardMaterial({
+    map: asphaltTexture(), roughnessMap: asphaltRoughnessTexture(), color: 0xa3aab2,
+    vertexColors: true, roughness: 0.85, metalness: 0.0, envMapIntensity: 2.3
+  });
+  /* shopfronts: lit signs and open interiors glow via the emissive twin */
+  const shopMat  = new THREE.MeshStandardMaterial({
+    map: shopAtlas(), emissiveMap: shopEmissive(), emissive: 0xffffff, emissiveIntensity: 0.9,
+    vertexColors: true, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.45
+  });
+  const facadeMats = facades.map((_, i) => {
+    const ft = facadeTextures(i, 100 + i * 13);
+    return new THREE.MeshStandardMaterial({
+      map: ft.map, emissiveMap: ft.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.75,
+      vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3
+    });
+  });
 
-  const add = (b, mat) => { if (!b.empty){ const m = new THREE.Mesh(b.build(), mat); m.frustumCulled = false; scene.add(m); return m; } return null; };
-  add(solid, solidMat);
-  add(pave, paveMat);
-  add(road, roadMat);
-  add(shop, shopMat);
-  facades.forEach((b, i) => add(b, facadeMats[i]));
+  const add = (b, mat, cast = false, receive = false) => {
+    if (!b.empty){
+      const m = new THREE.Mesh(b.build(), mat);
+      m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = receive;
+      scene.add(m); return m;
+    }
+    return null;
+  };
+  add(glow, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  add(solid, solidMat, true, true);
+  add(pave, paveMat, false, true);
+  add(road, roadMat, false, true);
+  add(shop, shopMat, true, true);
+  facades.forEach((b, i) => add(b, facadeMats[i], true, true));
 
   /* bounds */
   const bounds = { x0: -CITY - 6, x1: CITY + 6, z0: WATER_Z + 2.2, z1: CITY + 6 };

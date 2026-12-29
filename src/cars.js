@@ -9,10 +9,51 @@ const TYRE = C('#14161a');
 const HUB = C('#8d949a');
 
 /* ---------- shared materials ---------- */
-export const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+/* One physical material for the whole car: vertex colours distinguish paint,
+   glass, tyres, chrome and lights, and clearcoat gives the paint its wet
+   sheen. Splitting those into separate meshes would add ~3 draw calls per
+   car (~80 extra) and break the frame budget, so the tyres and glass share
+   the paint's gloss — at night, in dark vertex colours, it reads fine. */
+export const bodyMat = new THREE.MeshPhysicalMaterial({
+  vertexColors: true, roughness: 0.38, metalness: 0.28,
+  clearcoat: 0.75, clearcoatRoughness: 0.25, envMapIntensity: 1.15
+});
+/* headlights/taillights: unlit vertex-coloured quads so they read as lit
+   lamps at night (one extra mesh per car, frustum-culled like the body) */
+const carLightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 const plateMats = [];
-for (let i = 0; i < 12; i++) plateMats.push(new THREE.MeshLambertMaterial({ map: plateTexture(900 + i * 37) }));
+for (let i = 0; i < 12; i++){
+  const tex = plateTexture(900 + i * 37);
+  plateMats.push(new THREE.MeshStandardMaterial({
+    map: tex, roughness: 0.42, metalness: 0.08,
+    emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.10
+  }));
+}
 const plateGeo = new THREE.PlaneGeometry(0.56, 0.14);
+
+/* merge two transformed plate planes into one geometry (one draw call) */
+function mergeGeos(geos){
+  let vcount = 0, icount = 0;
+  for (const g of geos){ vcount += g.attributes.position.count; icount += g.index.count; }
+  const p = new Float32Array(vcount * 3), n = new Float32Array(vcount * 3), u = new Float32Array(vcount * 2);
+  const idx = new (vcount > 65535 ? Uint32Array : Uint16Array)(icount);
+  let vo = 0, io = 0;
+  for (const g of geos){
+    p.set(g.attributes.position.array, vo * 3);
+    n.set(g.attributes.normal.array, vo * 3);
+    u.set(g.attributes.uv.array, vo * 2);
+    const src = g.index.array;
+    for (let i = 0; i < src.length; i++) idx[io + i] = src[i] + vo;
+    vo += g.attributes.position.count; io += src.length;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
 
 /* ---------- helpers ---------- */
 function wheel(b, cx, cy, cz, r, w, sides, tyreCol, hubCol){
@@ -219,7 +260,8 @@ export function makeCar(key, colorOverride, seed = 1){
   }
   for (const w of wheels) wheel(b, w.x, t.r, w.z, t.r, 0.20, 8, TYRE, HUB);
 
-  lights(b, t.sections, C('#fff4cf'), C('#b3261e'));
+  const lb = new Builder();
+  lights(lb, t.sections, C('#ffe9ae'), C('#e53122'));
 
   // bumpers
   const s0 = t.sections[0], sN = t.sections[t.sections.length - 1];
@@ -243,18 +285,16 @@ export function makeCar(key, colorOverride, seed = 1){
 
   const geo = b.build();
   const mesh = new THREE.Mesh(geo, bodyMat);
+  mesh.castShadow = true;
   const group = new THREE.Group();
   group.add(mesh);
+  group.add(new THREE.Mesh(lb.build(), carLightMat));
 
-  // plates (front + rear)
+  // plates (front + rear, merged into a single mesh)
   const pm = plateMats[Math.floor(r() * plateMats.length) % plateMats.length];
-  const rear = new THREE.Mesh(plateGeo, pm);
-  rear.position.set(0, 0.60, sN.z + 0.06);
-  group.add(rear);
-  const front = new THREE.Mesh(plateGeo, pm);
-  front.position.set(0, 0.60, s0.z - 0.06);
-  front.rotation.y = Math.PI;
-  group.add(front);
+  const gRear = plateGeo.clone(); gRear.translate(0, 0.60, sN.z + 0.06);
+  const gFront = plateGeo.clone(); gFront.rotateY(Math.PI); gFront.translate(0, 0.60, s0.z - 0.06);
+  group.add(new THREE.Mesh(mergeGeos([gFront, gRear]), pm));
 
   group.traverse(o => { if (o.isMesh) o.frustumCulled = true; });
   return { group, type: t, len: t.len, wid: t.wid, name: t.name };

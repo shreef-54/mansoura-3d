@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, ROADS, HALF, CORNICHE_Z, CITY } from './world.js';
 import { makeCar, CAR_TYPES } from './cars.js';
+import { skyTexture } from './tex.js';
 
 const $ = (id) => document.getElementById(id);
 const errBox = $('err');
@@ -14,22 +15,114 @@ window.addEventListener('unhandledrejection', (e) => fail('خطأ: ' + (e.reason
 /* ---------------- renderer ---------------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setClearColor(0xd8dbe0, 1);
+/* ACES filmic tone mapping: rolls off highlights so lit signs and the wet-road
+   sheen can bloom toward white without clipping to milk. Exposure is tuned
+   for the night scene (step 8). */
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.setClearColor(0x05070c, 1);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xdde3ea, 190, 720);
+scene.fog = new THREE.Fog(0x111826, 130, 640);
+/* fog colour is tinted per-frame by view direction (step 6): warmer and a
+   touch brighter looking into the lit city, darker blue-black over the Nile */
+const FOG_RIVER = new THREE.Color(0x060a12);
+const FOG_CITY = new THREE.Color(0x1a140f);
+const _fogTarget = new THREE.Color();
+const _camFwd = new THREE.Vector3();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 1000);
 
-const hemi = new THREE.HemisphereLight(0xdfeaf5, 0x9a8f76, 1.05);
+/* night lighting rig (final tuning, step 8):
+   dim blue hemisphere, cool moonlight as the one shadow caster, and a low
+   warm bounce from the lit city side. Emissive windows/shops/signs and the
+   PMREM sky do the rest — no per-lamp point lights (budget). */
+const hemi = new THREE.HemisphereLight(0x2e415e, 0x191411, 0.55);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff3d6, 1.15);
-sun.position.set(-120, 160, 90);
-scene.add(sun);
-const fill = new THREE.DirectionalLight(0xcfe0ee, 0.35);
-fill.position.set(120, 80, -140);
-scene.add(fill);
+const moon = new THREE.DirectionalLight(0xa9c4e8, 0.6);
+moon.position.set(-120, 160, 90);
+scene.add(moon);
+/* 2048 shadow map over a tight ortho box that follows the player, so
+   texels stay ~6cm where it matters */
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.camera.left = -58; moon.shadow.camera.right = 58;
+moon.shadow.camera.top = 58; moon.shadow.camera.bottom = -58;
+moon.shadow.camera.near = 20; moon.shadow.camera.far = 340;
+moon.shadow.camera.updateProjectionMatrix();
+moon.shadow.bias = -0.0004;
+moon.shadow.normalBias = 0.35;
+moon.shadow.radius = 2;
+scene.add(moon.target);
+const MOON_OFF = new THREE.Vector3(-70, 120, -45); /* high, over the Nile side */
+function updateMoon(){
+  const px = player.onFoot ? player.fx : player.car.x;
+  const pz = player.onFoot ? player.fz : player.car.z;
+  const sx = Math.round(px), sz = Math.round(pz); /* 1m snap calms shadow shimmer */
+  moon.position.set(sx + MOON_OFF.x, MOON_OFF.y, sz + MOON_OFF.z);
+  moon.target.position.set(sx, 0, sz);
+}
+const cityGlow = new THREE.DirectionalLight(0xffb469, 0.16);
+cityGlow.position.set(90, 45, 150);
+scene.add(cityGlow);
+
+/* ---------------- environment lighting ---------------- */
+/* One PMREM capture from the sky at startup feeds image-based lighting and
+   reflections on every standard material (car clearcoat, shopfront glass,
+   the wet road). The road's reflection comes from this same environment —
+   no second CubeCamera capture is rendered. */
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envSrc = skyTexture();
+  envSrc.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = pmrem.fromEquirectangular(envSrc).texture;
+  scene.environmentIntensity = 0.5;
+  pmrem.dispose();
+  envSrc.dispose();
+}
+
+/* ---------------- dust / haze ---------------- */
+/* 420 drifting dust motes in one Points draw call, wrapped around the
+   player so the layer is always nearby. Barely visible by design. */
+const DUST_N = 420, DUST_R = 120;
+const dustPos = new Float32Array(DUST_N * 3);
+const dustVel = new Float32Array(DUST_N * 3);
+for (let i = 0; i < DUST_N; i++){
+  dustPos[i * 3] = (Math.random() - 0.5) * 2 * DUST_R;
+  dustPos[i * 3 + 1] = 0.3 + Math.random() * 20;
+  dustPos[i * 3 + 2] = (Math.random() - 0.5) * 2 * DUST_R;
+  dustVel[i * 3] = 0.25 + Math.random() * 0.5;
+  dustVel[i * 3 + 1] = (Math.random() - 0.5) * 0.08;
+  dustVel[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  color: 0xd8c39a, size: 0.32, sizeAttenuation: true,
+  transparent: true, opacity: 0.14, depthWrite: false
+}));
+dust.frustumCulled = false;
+scene.add(dust);
+function updateDust(dt){
+  const px = player.onFoot ? player.fx : player.car.x;
+  const pz = player.onFoot ? player.fz : player.car.z;
+  const D = DUST_R * 2;
+  for (let i = 0; i < DUST_N; i++){
+    const j = i * 3;
+    dustPos[j] += dustVel[j] * dt;
+    dustPos[j + 1] += dustVel[j + 1] * dt;
+    dustPos[j + 2] += dustVel[j + 2] * dt;
+    if (dustPos[j + 1] < 0.25) dustPos[j + 1] = 20;
+    else if (dustPos[j + 1] > 21) dustPos[j + 1] = 0.3;
+    let dx = dustPos[j] - px;
+    if (dx > DUST_R || dx < -DUST_R) dustPos[j] = px + (((dx + DUST_R) % D) + D) % D - DUST_R;
+    let dz = dustPos[j + 2] - pz;
+    if (dz > DUST_R || dz < -DUST_R) dustPos[j + 2] = pz + (((dz + DUST_R) % D) + D) % D - DUST_R;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+}
 
 /* ---------------- world ---------------- */
 const world = buildWorld(scene);
@@ -134,9 +227,9 @@ const pedGeo = (() => {
   const g2 = new THREE.BoxGeometry(0.24, 0.7, 0.24);
   const g3 = new THREE.SphereGeometry(0.15, 8, 6);
   const mats = [
-    new THREE.MeshLambertMaterial({ color: 0x2f3a45 }),
-    new THREE.MeshLambertMaterial({ color: 0x1b232c }),
-    new THREE.MeshLambertMaterial({ color: 0xc99b6e })
+    new THREE.MeshStandardMaterial({ color: 0x2f3a45, roughness: 0.9, metalness: 0.0 }),
+    new THREE.MeshStandardMaterial({ color: 0x1b232c, roughness: 0.9, metalness: 0.0 }),
+    new THREE.MeshStandardMaterial({ color: 0xc99b6e, roughness: 0.75, metalness: 0.0 })
   ];
   const parts = [[g1, mats[0], 0.95], [g2, mats[1], 0.42], [g3, mats[2], 1.55]];
   const geos = [];
@@ -149,11 +242,7 @@ const pedGeo = (() => {
 })();
 const peds = [];
 function addPed(x, z){
-  const mesh = new THREE.Group();
-  for (const { gg, m } of pedGeo) mesh.add(new THREE.Mesh(gg, m));
-  mesh.position.set(x, 0.18, z);
-  scene.add(mesh);
-  peds.push({ mesh, x, z, yaw: Math.random() * 6.28, speed: 0.6 + Math.random() * 0.7, t: Math.random() * 6.28 });
+  peds.push({ index: peds.length, x, z, yaw: Math.random() * 6.28, speed: 0.6 + Math.random() * 0.7, t: Math.random() * 6.28 });
 }
 function spawnPeds(n){
   for (let i = 0; i < n; i++){
@@ -172,6 +261,30 @@ function spawnPeds(n){
   }
 }
 spawnPeds(34);
+
+/* all pedestrians share three InstancedMeshes (torso/legs/head) instead of
+   ~150 small meshes — same look, three draw calls */
+const pedMeshes = pedGeo.map(({ gg, m }) => {
+  const im = new THREE.InstancedMesh(gg, m, peds.length);
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  im.frustumCulled = false;
+  scene.add(im);
+  return im;
+});
+const _pedMtx = new THREE.Matrix4();
+const _pedQ = new THREE.Quaternion();
+const _pedE = new THREE.Euler();
+const _pedV = new THREE.Vector3();
+const _pedS = new THREE.Vector3(1, 1, 1);
+function setPedMatrix(p, dead = false){
+  _pedE.set(0, p.yaw, 0); _pedQ.setFromEuler(_pedE);
+  _pedV.set(p.x, 0.18 + Math.abs(Math.sin(p.t * 5)) * 0.05, p.z);
+  _pedS.setScalar(dead ? 0 : 1);
+  _pedMtx.compose(_pedV, _pedQ, _pedS);
+  for (const im of pedMeshes) im.setMatrixAt(p.index, _pedMtx);
+}
+for (const p of peds) setPedMatrix(p);
+for (const im of pedMeshes) im.instanceMatrix.needsUpdate = true;
 
 /* ---------------- police ---------------- */
 let wanted = 0, lastCrime = 0, lastSpawn = 0;
@@ -412,8 +525,11 @@ const clock = new THREE.Clock();
 let frames = 0, fpsT = 0, fps = 60;
 let started = false;
 
+const MAX_H = 720; /* internal render height cap; the browser upscales to the CSS size */
 function resize(){
   const w = window.innerWidth, h = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  renderer.setPixelRatio(Math.min(dpr, MAX_H / Math.max(1, h)));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -536,7 +652,7 @@ function updatePeds(dt){
       const d2 = (p.x - pc.x) ** 2 + (p.z - pc.z) ** 2;
       if (d2 < 5.3){
         p.dead = true;
-        p.mesh.visible = false;
+        setPedMatrix(p, true);
         crime(1);
         toast('خبطت واحد! الشرطة جاية');
         continue;
@@ -546,9 +662,9 @@ function updatePeds(dt){
     const nz = p.z + Math.cos(p.yaw) * p.speed * dt;
     if (hit(nx, nz, 0.4) || Math.abs(nx) > CITY || Math.abs(nz) > CITY){ p.yaw += Math.PI * 0.7; }
     else { p.x = nx; p.z = nz; }
-    p.mesh.position.set(p.x, 0.18 + Math.abs(Math.sin(p.t * 5)) * 0.05, p.z);
-    p.mesh.rotation.y = p.yaw;
+    setPedMatrix(p);
   }
+  for (const im of pedMeshes) im.instanceMatrix.needsUpdate = true;
 }
 
 function updateCamera(dt){
@@ -697,6 +813,13 @@ function frame(){
     f.g.position.y = Math.sin(performance.now() / 1400 + f.phase) * 0.25;
     f.g.rotation.z = Math.sin(performance.now() / 1700 + f.phase) * 0.02;
   }
+  updateMoon();
+  updateDust(dt);
+  /* directional fog tint: looking south into the city warms and lifts the
+     fog; looking north over the Nile it goes darker and bluer */
+  camera.getWorldDirection(_camFwd);
+  _fogTarget.lerpColors(FOG_RIVER, FOG_CITY, THREE.MathUtils.clamp(0.5 + _camFwd.z * 0.5, 0, 1));
+  scene.fog.color.lerp(_fogTarget, 1 - Math.exp(-2 * dt));
   // engine sound
   if (actx && engineGain){
     const spd = player.onFoot ? 0 : Math.abs(player.car.speed);
@@ -721,6 +844,7 @@ beginBtn.addEventListener('click', () => {
 
 /* debug hook for automated checks */
 window.__G = {
+  renderer, scene, camera,
   get fps(){ return fps; },
   get player(){ return player; },
   get cars(){ return cars; },
