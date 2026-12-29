@@ -181,9 +181,10 @@ function spawnCar(typeKey, x, z, yaw, opts = {}){
   return obj;
 }
 
-/* player starts in the Verna on the corniche */
+/* he starts in the family car, the Emgrand, so the car the camera chases is
+   the real model and not a box */
 const start = { x: -110, z: CORNICHE_Z + 4.5, yaw: -Math.PI / 2 };
-const playerCar = spawnCar('verna', start.x, start.z, start.yaw, { color: '#dfe3e6', detailed: true });
+const playerCar = spawnCar('emgrand', start.x, start.z, start.yaw, { color: '#2b2f35', detailed: true });
 playerCar.isPlayer = true;
 
 /* parked cars he can hop into */
@@ -1057,7 +1058,9 @@ function loadEmgrand(){
     const longest = Math.max(s0.x, s0.z);
     const scale = 4.62 / longest;
     src.scale.setScalar(scale);
-    if (s0.x > s0.z) src.rotation.y = Math.PI / 2;
+    // no yaw correction: the scan's nose already points along the car's forward.
+    // Measured in isolation (+z end = grille) and in the chase view (rotation 0
+    // puts the tail lights and the plate toward the camera, PI puts the grille).
     src.updateMatrixWorld(true);
     const b1 = new THREE.Box3().setFromObject(src);
     const c1 = b1.getCenter(new THREE.Vector3());
@@ -1069,11 +1072,16 @@ function loadEmgrand(){
     for (const c of cars){
       if (c.typeKey !== 'emgrand' || !c.glbSlot) continue;
       if (c.glbSlot.children.length) continue;
-      c.glbSlot.add(src.clone(true));
+      const inst = src.clone(true);
+      inst.rotation.y = 0;   // no yaw correction; see above
+      c.glbSlot.add(inst);
       if (c.bodyMesh) c.bodyMesh.visible = false;
+      if (c.wheels) for (const w of c.wheels) w.pivot.visible = false;  // the model has its own
+      /* the scan carries its own Egyptian plate on both ends, so no extra mesh */
       swapped++;
     }
-    window.__emgrand = { swapped, scale: +scale.toFixed(3), tris: Math.round(tris) };
+    window.__build = 'pi3';
+    window.__emgrand = { swapped, scale: +scale.toFixed(3), tris: Math.round(tris), rot: +src.rotation.y.toFixed(2) };
   }, undefined, (e) => { window.__emgrand = { error: String((e && e.message) || e) }; });
 }
 loadEmgrand();
