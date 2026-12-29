@@ -20,8 +20,8 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
    sheen can bloom toward white without clipping to milk. Exposure is tuned
    for the night scene (step 8). */
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
-renderer.setClearColor(0xd8dbe0, 1);
+renderer.toneMappingExposure = 1.15;
+renderer.setClearColor(0x05070c, 1);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x111826, 130, 640);
@@ -33,36 +33,40 @@ const _fogTarget = new THREE.Color();
 const _camFwd = new THREE.Vector3();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 1000);
 
-const hemi = new THREE.HemisphereLight(0xdfeaf5, 0x9a8f76, 1.05);
+/* night lighting rig (final tuning, step 8):
+   dim blue hemisphere, cool moonlight as the one shadow caster, and a low
+   warm bounce from the lit city side. Emissive windows/shops/signs and the
+   PMREM sky do the rest — no per-lamp point lights (budget). */
+const hemi = new THREE.HemisphereLight(0x2e415e, 0x191411, 0.55);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff3d6, 1.15);
-sun.position.set(-120, 160, 90);
-scene.add(sun);
-/* the one shadow-casting light (step 5): 2048 map over a tight ortho box
-   that follows the player, so texels stay ~6cm where it matters */
+const moon = new THREE.DirectionalLight(0xa9c4e8, 0.6);
+moon.position.set(-120, 160, 90);
+scene.add(moon);
+/* 2048 shadow map over a tight ortho box that follows the player, so
+   texels stay ~6cm where it matters */
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -58; sun.shadow.camera.right = 58;
-sun.shadow.camera.top = 58; sun.shadow.camera.bottom = -58;
-sun.shadow.camera.near = 20; sun.shadow.camera.far = 340;
-sun.shadow.camera.updateProjectionMatrix();
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.35;
-sun.shadow.radius = 2;
-scene.add(sun.target);
-const SUN_OFF = new THREE.Vector3(-70, 120, -45); /* high, over the Nile side */
-function updateSun(){
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.camera.left = -58; moon.shadow.camera.right = 58;
+moon.shadow.camera.top = 58; moon.shadow.camera.bottom = -58;
+moon.shadow.camera.near = 20; moon.shadow.camera.far = 340;
+moon.shadow.camera.updateProjectionMatrix();
+moon.shadow.bias = -0.0004;
+moon.shadow.normalBias = 0.35;
+moon.shadow.radius = 2;
+scene.add(moon.target);
+const MOON_OFF = new THREE.Vector3(-70, 120, -45); /* high, over the Nile side */
+function updateMoon(){
   const px = player.onFoot ? player.fx : player.car.x;
   const pz = player.onFoot ? player.fz : player.car.z;
   const sx = Math.round(px), sz = Math.round(pz); /* 1m snap calms shadow shimmer */
-  sun.position.set(sx + SUN_OFF.x, SUN_OFF.y, sz + SUN_OFF.z);
-  sun.target.position.set(sx, 0, sz);
+  moon.position.set(sx + MOON_OFF.x, MOON_OFF.y, sz + MOON_OFF.z);
+  moon.target.position.set(sx, 0, sz);
 }
-const fill = new THREE.DirectionalLight(0xcfe0ee, 0.35);
-fill.position.set(120, 80, -140);
-scene.add(fill);
+const cityGlow = new THREE.DirectionalLight(0xffb469, 0.16);
+cityGlow.position.set(90, 45, 150);
+scene.add(cityGlow);
 
 /* ---------------- environment lighting ---------------- */
 /* One PMREM capture from the sky at startup feeds image-based lighting and
@@ -74,7 +78,7 @@ scene.add(fill);
   const envSrc = skyTexture();
   envSrc.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = pmrem.fromEquirectangular(envSrc).texture;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = 0.5;
   pmrem.dispose();
   envSrc.dispose();
 }
@@ -809,7 +813,7 @@ function frame(){
     f.g.position.y = Math.sin(performance.now() / 1400 + f.phase) * 0.25;
     f.g.rotation.z = Math.sin(performance.now() / 1700 + f.phase) * 0.02;
   }
-  updateSun();
+  updateMoon();
   updateDust(dt);
   /* directional fog tint: looking south into the city warms and lifts the
      fog; looking north over the Nile it goes darker and bluer */

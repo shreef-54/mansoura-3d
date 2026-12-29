@@ -20,6 +20,7 @@ export function buildWorld(scene, onProgress = () => {}){
   const blockRects = [];
 
   const solid = new Builder();       // vertex-coloured, untextured
+  const glow  = new Builder();       // lamp heads (unlit bright)
   const pave  = new Builder();       // pavement texture
   const road  = new Builder();       // asphalt texture
   const shop  = new Builder();       // shopfront atlas
@@ -31,7 +32,7 @@ export function buildWorld(scene, onProgress = () => {}){
   /* ---------------- ground ---------------- */
   const gDepth = (CITY + 60) - WATER_Z;
   const groundGeo = new THREE.PlaneGeometry(1600, gDepth);
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0x8f8a7c, roughness: 1.0, metalness: 0.0 });
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0x77705f, roughness: 1.0, metalness: 0.0 });
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, -0.02, WATER_Z + gDepth / 2);
@@ -48,8 +49,8 @@ export function buildWorld(scene, onProgress = () => {}){
   }
 
   /* lane dashes + crosswalks */
-  const white = C('#e8e4d8');
-  const yellow = C('#d8b23a');
+  const white = C('#a9a498');
+  const yellow = C('#9a7c2e');
   for (const x of ROADS){
     for (let z = -CITY; z < CITY; z += 11){
       if (ROADS.some(r => Math.abs(z - r) < HALF + 5)) continue;
@@ -253,7 +254,7 @@ export function buildWorld(scene, onProgress = () => {}){
   function lamp(x, z, dir = 1){
     solid.box(x, 3.2, z, 0.16, 6.4, 0.16, C('#8d9299'));
     solid.box(x, 6.35, z + dir * 0.9, 0.14, 0.14, 1.8, C('#8d9299'));
-    solid.box(x, 6.2, z + dir * 1.8, 0.7, 0.28, 0.4, C('#f5e9c4'));
+    glow.box(x, 6.2, z + dir * 1.8, 0.7, 0.28, 0.4, C('#ffd9a0'));
     addCol(x - 0.2, x + 0.2, z - 0.2, z + 0.2);
   }
   function panel(tex, w, h, x, y, z, rotY, glow = 0.15){
@@ -402,7 +403,7 @@ export function buildWorld(scene, onProgress = () => {}){
   const waterGeo = new THREE.PlaneGeometry(1600, 330, 1, 1);
   const waterTex = waterTexture();
   const waterMat = new THREE.MeshStandardMaterial({
-    map: waterTex, color: 0xffffff, roughness: 0.16, metalness: 0.0, envMapIntensity: 1.2
+    map: waterTex, color: 0xd8e6ee, roughness: 0.13, metalness: 0.0, envMapIntensity: 1.15
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.rotation.x = -Math.PI / 2;
@@ -458,14 +459,14 @@ export function buildWorld(scene, onProgress = () => {}){
   });
   /* pavement: slightly damp, so a soft sheen rather than a mirror */
   const paveMat  = new THREE.MeshStandardMaterial({
-    map: pavementTexture(), vertexColors: true, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.75
+    map: pavementTexture(), color: 0x8f979f, vertexColors: true, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.5
   });
   /* wet asphalt: darkened albedo, roughness variation from the roughness
      map (smooth puddle patches mirror the PMREM sky, rough areas stay
      matte), and a strong environment reflection. No planar mirror. */
   const roadMat  = new THREE.MeshStandardMaterial({
     map: asphaltTexture(), roughnessMap: asphaltRoughnessTexture(), color: 0xa3aab2,
-    vertexColors: true, roughness: 1.0, metalness: 0.0, envMapIntensity: 1.5
+    vertexColors: true, roughness: 0.85, metalness: 0.0, envMapIntensity: 2.3
   });
   /* shopfronts: lit signs and open interiors glow via the emissive twin */
   const shopMat  = new THREE.MeshStandardMaterial({
@@ -475,7 +476,7 @@ export function buildWorld(scene, onProgress = () => {}){
   const facadeMats = facades.map((_, i) => {
     const ft = facadeTextures(i, 100 + i * 13);
     return new THREE.MeshStandardMaterial({
-      map: ft.map, emissiveMap: ft.emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.15,
+      map: ft.map, emissiveMap: ft.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.75,
       vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3
     });
   });
@@ -488,6 +489,7 @@ export function buildWorld(scene, onProgress = () => {}){
     }
     return null;
   };
+  add(glow, new THREE.MeshBasicMaterial({ vertexColors: true }));
   add(solid, solidMat, true, true);
   add(pave, paveMat, false, true);
   add(road, roadMat, false, true);

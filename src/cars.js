@@ -18,6 +18,9 @@ export const bodyMat = new THREE.MeshPhysicalMaterial({
   vertexColors: true, roughness: 0.38, metalness: 0.28,
   clearcoat: 0.75, clearcoatRoughness: 0.25, envMapIntensity: 1.15
 });
+/* headlights/taillights: unlit vertex-coloured quads so they read as lit
+   lamps at night (one extra mesh per car, frustum-culled like the body) */
+const carLightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 const plateMats = [];
 for (let i = 0; i < 12; i++){
   const tex = plateTexture(900 + i * 37);
@@ -257,7 +260,8 @@ export function makeCar(key, colorOverride, seed = 1){
   }
   for (const w of wheels) wheel(b, w.x, t.r, w.z, t.r, 0.20, 8, TYRE, HUB);
 
-  lights(b, t.sections, C('#fff4cf'), C('#b3261e'));
+  const lb = new Builder();
+  lights(lb, t.sections, C('#ffe9ae'), C('#e53122'));
 
   // bumpers
   const s0 = t.sections[0], sN = t.sections[t.sections.length - 1];
@@ -284,6 +288,7 @@ export function makeCar(key, colorOverride, seed = 1){
   mesh.castShadow = true;
   const group = new THREE.Group();
   group.add(mesh);
+  group.add(new THREE.Mesh(lb.build(), carLightMat));
 
   // plates (front + rear, merged into a single mesh)
   const pm = plateMats[Math.floor(r() * plateMats.length) % plateMats.length];

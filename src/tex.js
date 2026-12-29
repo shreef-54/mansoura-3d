@@ -31,7 +31,7 @@ const AR_FONT = '"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif';
    canvas middle = horizon. Dark blue-black zenith, warm city glow hugging
    the horizon, seeded stars fading toward the horizon, one moon. */
 export function skyTexture(){
-  const W = 1024, H = 512;
+  const W = 2048, H = 1024;
   const c = cv(W, H), x = c.getContext('2d');
   const r = mulberry32(99);
 
@@ -50,27 +50,27 @@ export function skyTexture(){
   // warm city glow band around the horizon
   const glow = x.createLinearGradient(0, H * 0.42, 0, H * 0.60);
   glow.addColorStop(0.00, 'rgba(255,166,88,0)');
-  glow.addColorStop(0.46, 'rgba(214,144,74,.30)');
+  glow.addColorStop(0.46, 'rgba(214,144,74,.24)');
   glow.addColorStop(0.55, 'rgba(190,124,60,.20)');
   glow.addColorStop(0.75, 'rgba(150,98,48,.08)');
   glow.addColorStop(1.00, 'rgba(120,80,40,0)');
   x.fillStyle = glow; x.fillRect(0, H * 0.42, W, H * 0.18);
 
   // stronger glow pockets over the denser city sectors (drawn wrapped)
-  for (const [bx, bs] of [[140, 0.50], [400, 0.80], [660, 0.42], [905, 0.68]]){
+  for (const [bx, bs] of [[280, 0.50], [800, 0.80], [1320, 0.42], [1810, 0.68]]){
     for (const off of [-W, 0, W]){
-      const rg = x.createRadialGradient(bx + off, H * 0.52, 4, bx + off, H * 0.52, 190);
+      const rg = x.createRadialGradient(bx + off, H * 0.52, 8, bx + off, H * 0.52, 380);
       rg.addColorStop(0, `rgba(232,158,78,${0.30 * bs})`);
       rg.addColorStop(1, 'rgba(232,158,78,0)');
       x.save();
       x.translate(bx + off, H * 0.52); x.scale(1, 0.22); x.translate(-(bx + off), -H * 0.52);
-      x.fillStyle = rg; x.fillRect(bx + off - 190, H * 0.52 - 190, 380, 380);
+      x.fillStyle = rg; x.fillRect(bx + off - 380, H * 0.52 - 380, 760, 760);
       x.restore();
     }
   }
 
   // faint milky-way smudge, high up
-  for (const [mx, my, mr] of [[300, 90, 150], [430, 130, 120], [180, 60, 110]]){
+  for (const [mx, my, mr] of [[600, 180, 300], [860, 260, 240], [360, 120, 220]]){
     const mg = x.createRadialGradient(mx, my, 2, mx, my, mr);
     mg.addColorStop(0, 'rgba(180,200,235,.055)');
     mg.addColorStop(1, 'rgba(180,200,235,0)');
@@ -78,7 +78,7 @@ export function skyTexture(){
   }
 
   // stars: dense and bright near the zenith, fading out at the horizon
-  for (let i = 0; i < 950; i++){
+  for (let i = 0; i < 1400; i++){
     const sx = r() * W;
     const sy = Math.pow(r(), 1.4) * H * 0.52;
     const fade = Math.max(0, 1 - sy / (H * 0.52));
@@ -87,7 +87,7 @@ export function skyTexture(){
     const warmStar = r() > 0.88;
     const blueStar = !warmStar && r() > 0.62;
     x.fillStyle = warmStar ? `rgba(255,233,196,${bright})` : (blueStar ? `rgba(207,224,255,${bright})` : `rgba(255,255,255,${bright})`);
-    const s = r() > 0.94 ? 2.2 : 1.3;
+    const s = r() > 0.94 ? 2.2 : 1.4;
     for (const off of [-W, 0, W]){
       if (off !== 0 && sx > 8 && sx < W - 8) continue;
       x.beginPath(); x.arc(sx + off, sy, s / 2, 0, 7); x.fill();
@@ -95,24 +95,24 @@ export function skyTexture(){
   }
 
   // moon (drawn wrapped): halo, disc, faint maria
-  const mx = 740, my = 178;
+  const mx = 1480, my = 356;
   for (const off of [0]){
-    const halo = x.createRadialGradient(mx + off, my, 6, mx + off, my, 95);
+    const halo = x.createRadialGradient(mx + off, my, 12, mx + off, my, 190);
     halo.addColorStop(0, 'rgba(190,214,244,.22)');
     halo.addColorStop(1, 'rgba(190,214,244,0)');
-    x.fillStyle = halo; x.fillRect(mx + off - 95, my - 95, 190, 190);
+    x.fillStyle = halo; x.fillRect(mx + off - 190, my - 190, 380, 380);
     x.fillStyle = '#e9eff6';
-    x.beginPath(); x.arc(mx + off, my, 15, 0, 7); x.fill();
+    x.beginPath(); x.arc(mx + off, my, 30, 0, 7); x.fill();
     x.fillStyle = 'rgba(150,168,190,.28)';
-    for (const [cx2, cy2, cr] of [[-5, -3, 4], [4, 5, 3], [6, -6, 2.4], [-2, 7, 2]]){
+    for (const [cx2, cy2, cr] of [[-10, -6, 8], [8, 10, 6], [12, -12, 5], [-4, 14, 4]]){
       x.beginPath(); x.arc(mx + off + cx2, my + cy2, cr, 0, 7); x.fill();
     }
-    const shade = x.createLinearGradient(mx + off - 15, my, mx + off + 15, my);
+    const shade = x.createLinearGradient(mx + off - 30, my, mx + off + 30, my);
     shade.addColorStop(0, 'rgba(120,140,170,.20)');
     shade.addColorStop(0.5, 'rgba(120,140,170,0)');
     shade.addColorStop(1, 'rgba(120,140,170,.12)');
     x.fillStyle = shade;
-    x.beginPath(); x.arc(mx + off, my, 15, 0, 7); x.fill();
+    x.beginPath(); x.arc(mx + off, my, 30, 0, 7); x.fill();
   }
   return mkTex(c, 1, 1);
 }
@@ -194,15 +194,15 @@ export function pavementTexture(){
 /* ---------- water ---------- */
 export function waterTexture(){
   const c = cv(256, 256), x = c.getContext('2d');
-  x.fillStyle = '#3d8aa8'; x.fillRect(0, 0, 256, 256);
+  x.fillStyle = '#10384e'; x.fillRect(0, 0, 256, 256);
   const r = mulberry32(23);
   for (let i = 0; i < 900; i++){
     const w = 6 + r() * 40;
-    x.fillStyle = `rgba(${90 + r() * 90},${150 + r() * 70},${180 + r() * 60},${0.05 + r() * 0.16})`;
+    x.fillStyle = `rgba(${40 + r() * 50},${90 + r() * 60},${120 + r() * 50},${0.05 + r() * 0.14})`;
     x.fillRect(r() * 256, r() * 256, w, 1 + r() * 2);
   }
   for (let i = 0; i < 260; i++){
-    x.fillStyle = `rgba(255,255,255,${0.04 + r() * 0.12})`;
+    x.fillStyle = `rgba(200,225,245,${0.03 + r() * 0.09})`;
     x.fillRect(r() * 256, r() * 256, 2 + r() * 9, 1);
   }
   return mkTex(c, 26, 26);
@@ -253,19 +253,19 @@ export function facadeTextures(variant, seed){
   // two windows
   const winY = hasBalcony ? 46 : 62;
   const winH = hasBalcony ? 140 : 150;
-  const WARM_MAP = ['#d98f3e', '#f7b95c', '#ffcf8a'];
-  const WARM_EMI = ['#8a5416', '#d99a3a', '#ffcf8a'];
+  const WARM_MAP = ['#c98536', '#eda94f', '#ffc978'];
+  const WARM_EMI = ['#7a4a15', '#c08a34', '#eabd76'];
   const COOL_MAP = ['#7d99ad', '#a9c6d8', '#d9edf7'];
-  const COOL_EMI = ['#2e4a5e', '#5f849e', '#a9cfe2'];
+  const COOL_EMI = ['#2a4256', '#557b94', '#93b8cc'];
   for (let k = 0; k < 2; k++){
     const wx = k === 0 ? 26 : 148;
     const ww = 82;
     x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(wx - 3, winY - 3, ww + 6, winH + 6);
     x.fillStyle = '#f2ede2'; x.fillRect(wx - 2, winY - 2, ww + 4, winH + 4);
     const litRoll = r();
-    const lit = litRoll > 0.60;
+    const lit = litRoll > 0.78;
     if (lit){
-      const tier = r() < 0.45 ? 0 : (r() < 0.72 ? 1 : 2);
+      const tier = r() < 0.55 ? 0 : (r() < 0.85 ? 1 : 2);
       const warm = r() > 0.22;
       const cols = warm ? WARM_MAP : COOL_MAP;
       const g = x.createLinearGradient(wx, winY, wx + ww, winY + winH);
