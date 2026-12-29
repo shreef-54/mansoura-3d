@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Builder, C } from './build.js';
 import {
   facadeTextures, shopAtlas, shopEmissive, asphaltTexture, asphaltRoughnessTexture, pavementTexture, waterTexture,
+  waterStreakTexture, farBankLightsTexture,
   streetSignTexture, billboardTexture, clockTexture, mulberry32, skyTexture
 } from './tex.js';
 
@@ -400,18 +401,43 @@ export function buildWorld(scene, onProgress = () => {}){
   })();
 
   /* ---------------- Nile ---------------- */
+  /* dark water with a thin additive sheet of city-light streaks over it; the
+     streaks are what makes it read as a river at night instead of a slab */
   const waterGeo = new THREE.PlaneGeometry(1600, 330, 1, 1);
   const waterTex = waterTexture();
   const waterMat = new THREE.MeshStandardMaterial({
-    map: waterTex, color: 0xd8e6ee, roughness: 0.13, metalness: 0.0, envMapIntensity: 1.15
+    map: waterTex, color: 0x11242e, roughness: 0.34, metalness: 0.0, envMapIntensity: 0.45
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.12, WATER_Z - 165);
   scene.add(water);
 
-  // far bank
+  const waterStreakTex = waterStreakTexture();
+  const streaks = new THREE.Mesh(
+    new THREE.PlaneGeometry(1600, 330),
+    new THREE.MeshBasicMaterial({
+      map: waterStreakTex, transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, opacity: 1.0
+    })
+  );
+  streaks.rotation.x = -Math.PI / 2;
+  streaks.position.set(0, 0.02, WATER_Z - 165);
+  streaks.renderOrder = 1;
+  scene.add(streaks);
+
+  // far bank, with the city's lights strung along it
   solid.box(0, 1.5, WATER_Z - 330, 1600, 3, 90, C('#8d8a78'));
+  const bankLights = new THREE.Mesh(
+    new THREE.PlaneGeometry(1600, 30),
+    new THREE.MeshBasicMaterial({
+      map: farBankLightsTexture(), transparent: true,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  bankLights.position.set(0, 12, WATER_Z - 336);
+  bankLights.renderOrder = 1;
+  scene.add(bankLights);
   for (let i = 0; i < 30; i++){
     const bx = -750 + i * 52 + rnd() * 20;
     solid.box(bx, 10 + rnd() * 18, WATER_Z - 350 - rnd() * 50, 26 + rnd() * 26, 18 + rnd() * 30, 26, C('#9b968a'));
@@ -500,5 +526,5 @@ export function buildWorld(scene, onProgress = () => {}){
   const bounds = { x0: -CITY - 6, x1: CITY + 6, z0: WATER_Z + 2.2, z1: CITY + 6 };
 
   onProgress(1);
-  return { colliders, stops, blockRects, water, waterTex, feluccas, bounds };
+  return { colliders, stops, blockRects, water, waterTex, waterStreakTex, feluccas, bounds };
 }

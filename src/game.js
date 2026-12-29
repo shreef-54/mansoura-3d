@@ -129,6 +129,10 @@ function updateDust(dt){
 const world = buildWorld(scene);
 const { colliders, stops, blockRects, bounds } = world;
 const fx = createFx(scene);
+/* a warm lamp riding behind the player's car: at night the paint read as a
+   black shape from the chase camera, which is the only angle he drives from */
+const carLamp = new THREE.PointLight(0xffd8a8, 0, 20, 2);
+scene.add(carLamp);
 
 /* spatial hash for collisions */
 const CELL = 24;
@@ -561,8 +565,11 @@ function updatePlayerCar(dt){
   }
   const f = { x: -Math.sin(c.yaw), z: -Math.cos(c.yaw) };
   const r = { x: -f.z, z: f.x };
-  let vLong = c.speed;
-  let vLat = c.vLat;
+  /* velocity lives in world space; the heading only rotates the body, so a
+     turn leaves real slip behind instead of the car tracking the road */
+  if (c.vx === undefined){ c.vx = 0; c.vz = 0; }
+  let vLong = c.vx * f.x + c.vz * f.z;
+  let vLat = c.vx * r.x + c.vz * r.z;
   const spd = Math.abs(vLong);
 
   /* steering lock shrinks with speed; it unwinds faster than it winds on */
@@ -606,31 +613,37 @@ function updatePlayerCar(dt){
   c.yawRate += dYaw;
   if (input.hand) c.yawRate += c.steerAngle * 1.7 * dt * Math.sign(vLong || 1);
   c.yawRate *= Math.exp(-dt * 0.9);
+
+  /* recompose in the CURRENT heading, then rotate: the rotation is what
+     leaves the slip behind for the next frame to fight */
+  c.vx = f.x * vLong + r.x * vLat;
+  c.vz = f.z * vLong + r.z * vLat;
   c.yaw += c.yawRate * dt;
 
-  /* world velocity from the OLD heading, so the new heading leaves slip
-     behind instead of the car magically tracking the road */
-  const vx = f.x * vLong + r.x * vLat;
-  const vz = f.z * vLong + r.z * vLat;
-  const nx = c.x + vx * dt;
-  const nz = c.z + vz * dt;
+  const nx = c.x + c.vx * dt;
+  const nz = c.z + c.vz * dt;
 
   const rr = 1.35;
   if (!hit(nx, nz, rr)){
     c.x = nx; c.z = nz;
   } else if (!hit(nx, c.z, rr)){
-    c.x = nx; vLong *= 0.90; vLat *= 0.6;
+    c.x = nx; c.vx *= 0.92; c.vz *= 0.55;
   } else if (!hit(c.x, nz, rr)){
-    c.z = nz; vLong *= 0.90; vLat *= 0.6;
+    c.z = nz; c.vx *= 0.55; c.vz *= 0.92;
   } else {
-    vLong *= -0.22; vLat *= 0.3;
+    c.vx *= -0.22; c.vz *= -0.22;
   }
-  if (c.x < bounds.x0){ c.x = bounds.x0; vLong *= -0.3; }
-  if (c.x > bounds.x1){ c.x = bounds.x1; vLong *= -0.3; }
-  if (c.z < bounds.z0){ c.z = bounds.z0; vLong *= -0.3; }
-  if (c.z > bounds.z1){ c.z = bounds.z1; vLong *= -0.3; }
+  if (c.x < bounds.x0){ c.x = bounds.x0; c.vx *= -0.3; }
+  if (c.x > bounds.x1){ c.x = bounds.x1; c.vx *= -0.3; }
+  if (c.z < bounds.z0){ c.z = bounds.z0; c.vz *= -0.3; }
+  if (c.z > bounds.z1){ c.z = bounds.z1; c.vz *= -0.3; }
 
-  c.speed = vLong;
+  /* read the speed and the slip back off the new heading */
+  const nf = { x: -Math.sin(c.yaw), z: -Math.cos(c.yaw) };
+  const nr = { x: -nf.z, z: nf.x };
+  c.speed = c.vx * nf.x + c.vz * nf.z;
+  vLat = c.vx * nr.x + c.vz * nr.z;
+  vLong = c.speed;
   c.vLat = vLat;
   slip = Math.abs(vLat);
 
@@ -901,12 +914,18 @@ function frame(){
     world.waterTex.offset.x += dt * 0.006;
     world.waterTex.offset.y += dt * 0.011;
   }
+  if (world.waterStreakTex) world.waterStreakTex.offset.y = (world.waterStreakTex.offset.y - dt * 0.012) % 1;
   for (const f of world.feluccas){
     f.g.position.y = Math.sin(performance.now() / 1400 + f.phase) * 0.25;
     f.g.rotation.z = Math.sin(performance.now() / 1700 + f.phase) * 0.02;
   }
   updateMoon();
   updateDust(dt);
+  if (!player.onFoot && player.car){
+    const cy = player.car.yaw;
+    carLamp.position.set(player.car.x + Math.sin(cy) * 2.4, 3.0, player.car.z + Math.cos(cy) * 2.4);
+    carLamp.intensity = 16;
+  } else carLamp.intensity = 0;
   fx.update(dt, player.onFoot ? null : player.car, {
     braking: !!input.brake,
     slip: player.onFoot ? 0 : (player.car.slip || 0),
@@ -948,7 +967,7 @@ window.__G = {
   get missionIndex(){ return missionIndex; },
   input, toggleVehicle, world, crime, policeCars,
   setInput(k, v){ input[k] = v; },
-  teleport(x, z, yaw){ if (player.car){ player.car.x = x; player.car.z = z; player.car.yaw = yaw; player.car.speed = 0; player.car.vLat = 0; player.car.yawRate = 0; player.car.steerAngle = 0; } }
+  teleport(x, z, yaw){ if (player.car){ player.car.x = x; player.car.z = z; player.car.yaw = yaw; player.car.speed = 0; player.car.vx = 0; player.car.vz = 0; player.car.vLat = 0; player.car.yawRate = 0; player.car.steerAngle = 0; } }
 };
 
 frame();

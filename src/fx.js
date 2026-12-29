@@ -45,14 +45,14 @@ export function createFx(scene){
   /* ---- headlight pool ---- */
   const hlRig = new THREE.Group();
   const hl = new THREE.Mesh(
-    new THREE.PlaneGeometry(12, 28),
+    new THREE.PlaneGeometry(10, 22),
     new THREE.MeshBasicMaterial({
       map: pool, transparent: true, blending: THREE.AdditiveBlending,
-      depthWrite: false, opacity: 0.9
+      depthWrite: false, opacity: 0.34
     })
   );
   hl.rotation.x = -Math.PI / 2;
-  hl.position.set(0, 0.05, -12.5);
+  hl.position.set(0, 0.05, -10.5);
   hl.renderOrder = 3;
   hlRig.add(hl);
   hlRig.visible = false;
@@ -60,7 +60,7 @@ export function createFx(scene){
 
   /* ---- brake glow ---- */
   const brake = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 8),
+    new THREE.PlaneGeometry(2.4, 3.6),
     new THREE.MeshBasicMaterial({
       map: pool, color: 0xff2a12, transparent: true, blending: THREE.AdditiveBlending,
       depthWrite: false, opacity: 0.55
@@ -77,7 +77,7 @@ export function createFx(scene){
   const skidGeo = new THREE.BufferGeometry();
   skidGeo.setAttribute('position', new THREE.BufferAttribute(skidPos, 3).setUsage(THREE.DynamicDrawUsage));
   const skidMesh = new THREE.Mesh(skidGeo, new THREE.MeshBasicMaterial({
-    color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false
+    color: 0x05070a, transparent: true, opacity: 0.6, depthWrite: false
   }));
   skidMesh.frustumCulled = false;
   skidMesh.renderOrder = 1;
@@ -145,11 +145,13 @@ export function createFx(scene){
       hlRig.visible = true;
       hlRig.position.set(car.x, 0, car.z);
       hlRig.rotation.y = car.yaw;
-      brake.visible = !!st.braking && Math.abs(car.speed) > 0.5;
+      /* tail lights are on all night; they flare when he brakes */
+      brake.visible = true;
+      brake.material.opacity = (st.braking && Math.abs(car.speed) > 0.4) ? 0.34 : 0.05;
       brake.position.set(
-        car.x + Math.sin(car.yaw) * (car.len * 0.5 + 3.4),
+        car.x + Math.sin(car.yaw) * (car.len * 0.5 + 1.9),
         0.045,
-        car.z + Math.cos(car.yaw) * (car.len * 0.5 + 3.4)
+        car.z + Math.cos(car.yaw) * (car.len * 0.5 + 1.9)
       );
       brake.rotation.z = 0;
       brake.rotation.y = 0;

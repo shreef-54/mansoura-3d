@@ -208,6 +208,68 @@ export function waterTexture(){
   return mkTex(c, 26, 26);
 }
 
+/* Warm city-light streaks for the Nile: one non-repeating sheet laid over the
+   water with additive blending, so only the lit streaks show and the black
+   stays invisible. Scrolling it slowly is what makes the river look alive. */
+export function waterStreakTexture(){
+  const c = cv(512, 512), x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512);
+  const r = mulberry32(77);
+  x.globalCompositeOperation = 'lighter';
+  /* broad warm glow of the city on the far side of the river */
+  const bank = x.createLinearGradient(0, 0, 0, 190);
+  bank.addColorStop(0, 'rgba(255,190,120,0.55)');
+  bank.addColorStop(0.35, 'rgba(255,170,110,0.20)');
+  bank.addColorStop(1, 'rgba(255,160,100,0)');
+  x.fillStyle = bank;
+  x.fillRect(0, 0, 512, 190);
+  for (let i = 0; i < 220; i++){
+    const cx = r() * 512;
+    const w = 1.5 + r() * 5;
+    const len = 40 + r() * 230;
+    const warm = r() > 0.34;
+    const col = warm
+      ? `rgba(255,${Math.round(180 + r() * 50)},${Math.round(90 + r() * 60)},`
+      : `rgba(${Math.round(170 + r() * 40)},${Math.round(210 + r() * 40)},255,`;
+    const g = x.createLinearGradient(cx, 0, cx, len);
+    g.addColorStop(0, col + (0.5 + r() * 0.45).toFixed(2) + ')');
+    g.addColorStop(0.45, col + (0.16 + r() * 0.2).toFixed(2) + ')');
+    g.addColorStop(1, col + '0)');
+    x.fillStyle = g;
+    x.fillRect(cx, 0, w, len);
+    for (let k = 0; k < 7; k++){
+      const yy = r() * len;
+      x.fillStyle = col + (0.05 + r() * 0.13).toFixed(2) + ')';
+      x.fillRect(cx - 1, yy, w + 2, 1 + r() * 1.6);
+    }
+  }
+  return mkTex(c, 1, 1);
+}
+
+/* Distant lights on the far bank: what makes the river read as a river at
+   night. One additive strip, black everywhere except the lights. */
+export function farBankLightsTexture(){
+  const c = cv(1024, 128), x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 128);
+  const r = mulberry32(991);
+  x.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 520; i++){
+    const cx = r() * 1024;
+    const cy = 128 - Math.pow(r(), 1.7) * 92;
+    const s = 0.8 + r() * 2.2;
+    const warm = r();
+    const col = warm > 0.25 ? '255,' + Math.round(200 + r() * 45) + ',' + Math.round(140 + r() * 60)
+                            : '190,225,255';
+    x.fillStyle = `rgba(${col},${(0.35 + r() * 0.6).toFixed(2)})`;
+    x.fillRect(cx, cy, s, s);
+    if (r() > 0.86){
+      x.fillStyle = `rgba(${col},0.18)`;
+      x.fillRect(cx, cy - 14 - r() * 22, 1, 16 + r() * 22);
+    }
+  }
+  return mkTex(c, 1, 1);
+}
+
 /* ---------- building facade (one tile = one floor, ~3.2m x 3.0m) ---------- */
 const FACADE_PALETTES = [
   { wall: '#e7dcc2', trim: '#cfc3a6', glass: '#5d7183', shut: '#8f6f4e' },

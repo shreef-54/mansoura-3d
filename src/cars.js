@@ -15,8 +15,9 @@ const HUB = C('#8d949a');
    car (~80 extra) and break the frame budget, so the tyres and glass share
    the paint's gloss — at night, in dark vertex colours, it reads fine. */
 export const bodyMat = new THREE.MeshPhysicalMaterial({
-  vertexColors: true, roughness: 0.38, metalness: 0.28,
-  clearcoat: 0.75, clearcoatRoughness: 0.25, envMapIntensity: 1.15
+  vertexColors: true, roughness: 0.36, metalness: 0.28,
+  clearcoat: 0.75, clearcoatRoughness: 0.25, envMapIntensity: 1.45,
+  emissive: 0x0b0e13, emissiveIntensity: 1
 });
 /* headlights/taillights: unlit vertex-coloured quads so they read as lit
    lamps at night (one extra mesh per car, frustum-culled like the body) */
