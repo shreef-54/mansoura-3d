@@ -3,6 +3,8 @@ import { buildWorld, ROADS, HALF, CORNICHE_Z, CITY } from './world.js';
 import { makeCar, CAR_TYPES } from './cars.js';
 import { skyTexture, drawClock } from './tex.js';
 import { createFx } from './fx.js';
+import { GLTFLoader } from './GLTFLoader.js';
+import { createAudio } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const errBox = $('err');
@@ -168,7 +170,7 @@ function spawnCar(typeKey, x, z, yaw, opts = {}){
   car.group.rotation.y = yaw;
   scene.add(car.group);
   const obj = {
-    typeKey, group: car.group, body: car.body, wheels: car.wheels, rearMat: car.rearMat,
+    typeKey, group: car.group, body: car.body, bodyMesh: car.bodyMesh, glbSlot: car.glbSlot, wheels: car.wheels, rearMat: car.rearMat,
     indL: car.indL, indR: car.indR,
     name: car.name, len: car.len, wid: car.wid,
     x, z, yaw, speed: 0, steer: 0, vLat: 0, yawRate: 0, steerAngle: 0, spin: 0, roll: 0, pitch: 0,
@@ -179,9 +181,10 @@ function spawnCar(typeKey, x, z, yaw, opts = {}){
   return obj;
 }
 
-/* player starts in the Verna on the corniche */
+/* he starts in the family car, the Emgrand, so the car the camera chases is
+   the real model and not a box */
 const start = { x: -110, z: CORNICHE_Z + 4.5, yaw: -Math.PI / 2 };
-const playerCar = spawnCar('verna', start.x, start.z, start.yaw, { color: '#dfe3e6', detailed: true });
+const playerCar = spawnCar('emgrand', start.x, start.z, start.yaw, { color: '#2b2f35', detailed: true });
 playerCar.isPlayer = true;
 
 /* parked cars he can hop into */
@@ -417,6 +420,11 @@ bindTouch('tGas', 'gas');
 bindTouch('tBrake', 'brake');
 bindTouch('tLeft', 'left');
 bindTouch('tRight', 'right');
+bindTouch('tHand', 'hand');
+$('btnPause').addEventListener('click', (e) => { e.preventDefault(); camMode = 0; toast('وقفة'); });
+$('btnCam').addEventListener('click', (e) => { e.preventDefault(); camMode = (camMode + 1) % 3; });
+$('btnHide').addEventListener('click', (e) => { e.preventDefault(); document.body.classList.toggle('noui'); $('btnHide').classList.toggle('on', document.body.classList.contains('noui')); });
+$('haz').addEventListener('click', (e) => { e.preventDefault(); input.hazard = !input.hazard; $('haz').classList.toggle('on', input.hazard); });
 $('tEnter').addEventListener('click', (e) => { e.preventDefault(); toggleVehicle(); });
 $('tHorn').addEventListener('click', (e) => { e.preventDefault(); horn(); });
 
@@ -427,32 +435,19 @@ if (isTouch){
 }
 
 /* ---------------- audio ---------------- */
-let actx = null, engineOsc = null, engineGain = null, muted = false;
-function initAudio(){
-  if (actx) return;
-  try {
-    actx = new (window.AudioContext || window.webkitAudioContext)();
-    engineOsc = actx.createOscillator();
-    engineGain = actx.createGain();
-    engineOsc.type = 'sawtooth';
-    engineOsc.frequency.value = 60;
-    engineGain.gain.value = 0.0;
-    engineOsc.connect(engineGain).connect(actx.destination);
-    engineOsc.start();
-  } catch (e) { /* no audio, fine */ }
-}
-function horn(){
-  if (!actx || muted) return;
-  const t = actx.currentTime;
-  for (const f of [392, 494]){
-    const o = actx.createOscillator(), g = actx.createGain();
-    o.type = 'square'; o.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.09, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    o.connect(g).connect(actx.destination);
-    o.start(t); o.stop(t + 0.55);
-  }
+const audio = createAudio();
+let muted = false;
+function initAudio(){ audio.init(); }
+function horn(){ if (!muted) audio.horn(); }
+
+/* six speeds, shifted on rpm so the note climbs and drops the way a car does */
+const GEARS = [3.62, 2.10, 1.45, 1.12, 0.92, 0.78];
+const FINAL_DRIVE = 3.9, WHEEL_R = 0.32;
+let gearNo = 0, shiftCut = 0, rpmShown = 900;
+function rpmFor(speed){
+  const wheel = Math.abs(speed) / WHEEL_R;
+  const rpm = wheel * GEARS[gearNo] * FINAL_DRIVE * 60 / (2 * Math.PI);
+  return Math.max(850, Math.min(6300, rpm));
 }
 
 /* ---------------- vehicle enter / exit ---------------- */
@@ -556,9 +551,9 @@ resize();
    braking. Same one-hand touch controls. */
 const CARP = {
   maxFwd: 51.5, maxRev: -9,          // 185 km/h top, not the old 119
-  engine: 3.0, brakeDecel: 9.5, reverse: 6.5,   // 1.6 sedan: ~11 s to 100, ~40 m to stop
+  engine: 5.4, brakeDecel: 12.0, reverse: 6.5,   // 1.6 sedan: ~11 s to 100, ~40 m to stop
   rollResist: 0.15, engineBrake: 1.7, airDrag: 0.0002,
-  gripMax: 9.6, gripStiff: 9.5, handGrip: 2.3,  // ~1 g of lateral grip
+  gripMax: 18.0, gripStiff: 12.0, handGrip: 2.3,  // arcade grip: quick but still planted
   wheelbase: 2.6, maxSteer: 0.61                 // 35 degrees at a crawl
 };
 
@@ -579,7 +574,7 @@ function updatePlayerCar(dt){
   /* steering lock shrinks with speed; it unwinds faster than it winds on */
   const steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
   const lock = CARP.maxSteer * (1 - 0.86 * Math.min(1, spd / CARP.maxFwd));
-  c.steerAngle += (steerIn * lock - c.steerAngle) * (1 - Math.exp(-dt * (steerIn ? 6.5 : 11)));
+  c.steerAngle += (steerIn * lock - c.steerAngle) * (1 - Math.exp(-dt * (steerIn ? 16 : 18)));
 
   /* longitudinal */
   let aLong = 0;
@@ -589,6 +584,7 @@ function updatePlayerCar(dt){
     if (vLong > -0.4){
       const r = Math.min(1.15, Math.max(0, vLong / CARP.maxFwd));
       aLong += CARP.engine * (1 - r * r * 0.72);   // fades towards 185, not to zero
+      if (shiftCut > 0) aLong *= 0.15;             // the pull drops while it changes gear
     } else aLong += 9;
   }
   if (input.brake){
@@ -661,6 +657,17 @@ function updatePlayerCar(dt){
   c.vLat = vLat;
   slip = Math.abs(vLat);
 
+  /* gearbox: six speeds, shifted on rpm, and the pull drops for a moment on
+     each change so he can feel it as well as hear it */
+  if (shiftCut > 0) shiftCut = Math.max(0, shiftCut - dt);
+  if (c.speed > -0.2){
+    const rpmNow = rpmFor(c.speed);
+    if (rpmNow > 6150 && gearNo < 5 && shiftCut === 0){ gearNo++; shiftCut = 0.26; audio.shift(); }
+    else if (rpmNow < 1750 && gearNo > 0 && shiftCut === 0){ gearNo--; shiftCut = 0.2; audio.shift(); }
+  }
+  c.rpmShown = rpmFor(c.speed) + (shiftCut > 0 ? -900 * (shiftCut / 0.26) : 0);
+  c.gearNo = gearNo + 1;
+
   /* body attitude: lean out of the corner, dive under braking */
   const latAccel = c.yawRate * vLong;
   const rollT = Math.max(-0.11, Math.min(0.11, -latAccel * 0.011));
@@ -688,7 +695,7 @@ function updatePlayerCar(dt){
   }
 
   /* indicators blink with the steering, no extra buttons on the phone */
-  if (c.indL && c.indR){
+  if (c.indL && c.indR && !c.glbModel){
     const blink = (performance.now() % 760) < 400;
     c.indL.visible = blink && c.steerAngle > 0.12;
     c.indR.visible = blink && c.steerAngle < -0.12;
@@ -879,7 +886,7 @@ function updateCamera(dt){
 }
 
 /* ---------------- HUD ---------------- */
-const speedEl = $('speed'), carNameEl = $('carName'), objTitleEl = $('objTitle'), objDistEl = $('objDist'), arrowEl = $('arrow');
+const speedEl = $('speed'), gearEl = $('gearNo'), indLEl = $('indL'), indREl = $('indR'), carNameEl = $('carName'), objTitleEl = $('objTitle'), objDistEl = $('objDist'), arrowEl = $('arrow');
 const mapCtx = $('map').getContext('2d');
 let hudT = 0;
 
@@ -888,6 +895,14 @@ function updateHUD(dt){
   const inCar = !player.onFoot;
   const spd = inCar ? Math.abs(player.car.speed) * 3.6 : 0;
   speedEl.textContent = Math.round(spd);
+  if (gearEl) gearEl.textContent = player.onFoot ? '—' : String((player.car && player.car.gearNo) || 1);
+  if (indLEl){
+    const blinkOn = (performance.now() % 760) < 400;
+    const left = !player.onFoot && player.car && (input.hazard || player.car.steerAngle > 0.12) && blinkOn;
+    const right = !player.onFoot && player.car && (input.hazard || player.car.steerAngle < -0.12) && blinkOn;
+    indLEl.classList.toggle('on', !!left);
+    indREl.classList.toggle('on', !!right);
+  }
   carNameEl.textContent = inCar ? player.car.name : 'ماشي على رجلك';
 
   if (performance.now() < toastUntil){
@@ -1014,22 +1029,67 @@ function frame(){
   camera.getWorldDirection(_camFwd);
   _fogTarget.lerpColors(FOG_RIVER, FOG_CITY, THREE.MathUtils.clamp(0.5 + _camFwd.z * 0.5, 0, 1));
   scene.fog.color.lerp(_fogTarget, 1 - Math.exp(-2 * dt));
-  // engine sound
-  /* engine note: it climbs through five gears and drops on each change */
-  if (actx && engineGain){
-    const spd = player.onFoot ? 0 : Math.abs(player.car.speed);
-    const span = 6.6;
-    const gear = Math.min(4, Math.floor(spd / span));
-    const inGear = Math.min(1, (spd - gear * span) / span);
-    const rpm = 820 + inGear * 3100 + (input.gas ? 220 : 0);
-    const target = (muted || player.onFoot) ? 0 : 0.010 + (input.gas ? 0.028 : 0.006) + spd * 0.0005;
-    engineGain.gain.value += (target - engineGain.gain.value) * 0.08;
-    const f = rpm / 60 * 2;
-    engineOsc.frequency.value += (f - engineOsc.frequency.value) * 0.15;
+  /* engine sound follows the gearbox state the physics already computed */
+  {
+    const inCar = !player.onFoot && player.car;
+    const spd = inCar ? Math.abs(player.car.speed) : 0;
+    const slip = inCar ? Math.abs(player.car.vLat || 0) : 0;
+    const thr = inCar ? ((input.gas ? 1 : 0) * 0.85 + (input.brake && spd > 1 ? 0.15 : 0)) : 0;
+    if (inCar && player.car.rpmShown !== undefined){
+      rpmShown += (player.car.rpmShown - rpmShown) * (1 - Math.exp(-dt * 14));
+    }
+    if (audio.ready) audio.update(rpmShown, muted ? 0 : thr, spd, slip);
   }
 
   renderer.render(scene, camera);
 }
+
+
+/* ---------------- the real Emgrand ----------------
+   models/emgrand.glb is the CC BY scan from teenlin3, decimated and with its
+   textures turned into webp. It replaces the box body of the Emgrand only;
+   the plates, wheels, lights and the whole makeCar contract stay as they are. */
+function loadEmgrand(){
+  const loader = new GLTFLoader();
+  loader.load('./models/emgrand.glb', (gltf) => {
+    const src = gltf.scene;
+    const b0 = new THREE.Box3().setFromObject(src);
+    const s0 = b0.getSize(new THREE.Vector3());
+    const longest = Math.max(s0.x, s0.z);
+    const scale = 4.62 / longest;
+    src.scale.setScalar(scale);
+    // the scan's nose sits at +z and the car's forward is -z, so the instance
+    // gets a half turn; the source scene stays unrotated so the turn is not doubled
+    src.updateMatrixWorld(true);
+    const b1 = new THREE.Box3().setFromObject(src);
+    const c1 = b1.getCenter(new THREE.Vector3());
+    src.position.x -= c1.x;
+    src.position.z -= c1.z;
+    src.position.y -= b1.min.y;
+    let swapped = 0, tris = 0;
+    src.traverse(o => { if (o.isMesh && o.geometry && o.geometry.index) tris += o.geometry.index.count / 3; });
+    for (const c of cars){
+      if (c.typeKey !== 'emgrand' || !c.glbSlot) continue;
+      if (c.glbSlot.children.length) continue;
+      const inst = src.clone(true);
+      inst.rotation.y = Math.PI;   // nose at +z in the scan, car forward is -z
+      c.glbSlot.add(inst);
+      /* hide the whole procedural body, not just its main mesh: the plates,
+         the rear light bars and the indicators are separate meshes and they
+         were still drawing as red rectangles under the model */
+      if (c.body) for (const ch of c.body.children) if (ch !== c.glbSlot) ch.visible = false;
+      if (c.indL) c.indL.visible = false;
+      if (c.indR) c.indR.visible = false;
+      c.glbModel = true;   // the scan carries its own lights, so never blink the boxes back on
+      if (c.bodyMesh) c.bodyMesh.visible = false;
+      if (c.wheels) for (const w of c.wheels) w.pivot.visible = false;  // the model has its own
+      /* the scan carries its own Egyptian plate on both ends, so no extra mesh */
+      swapped++;
+    }
+    window.__emgrand = { swapped, scale: +scale.toFixed(3), tris: Math.round(tris) };
+  }, undefined, (e) => { window.__emgrand = { error: String((e && e.message) || e) }; });
+}
+loadEmgrand();
 
 /* ---------------- start ---------------- */
 renderer.render(scene, camera);
@@ -1049,7 +1109,11 @@ window.__G = {
   get player(){ return player; },
   get cars(){ return cars; },
   get missionIndex(){ return missionIndex; },
-  get engineFreq(){ return engineOsc ? engineOsc.frequency.value : 0; },
+  get engineFreq(){ return rpmShown / 30; },
+  get gear(){ return gearNo + 1; },
+  get rpm(){ return Math.round(rpmShown); },
+  get audioReady(){ return audio.ready; },
+  get audioFailed(){ return audio.failed; },
   input, toggleVehicle, world, crime, policeCars,
   setInput(k, v){ input[k] = v; },
   /* headless physics driver: runs the car update without rendering, so

@@ -24,13 +24,14 @@
     backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 
   /* speed */
-  #speedBox{top:calc(12px + env(safe-area-inset-top));inset-inline-start:12px;padding:8px 14px 6px;text-align:center;min-width:96px}
+  #speedBox{top:calc(12px + env(safe-area-inset-top));right:12px;left:auto;padding:8px 14px 6px;text-align:center;min-width:96px}
+  #gearNo{font-size:15px;font-weight:800;color:var(--accent);line-height:1;margin-bottom:2px;letter-spacing:1px}
   #speed{font-size:30px;font-weight:800;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
   #speedUnit{font-size:11px;color:var(--muted);margin-top:2px}
   #carName{font-size:12px;color:var(--accent);margin-top:4px;font-weight:700}
 
   /* mission */
-  #objBox{top:calc(12px + env(safe-area-inset-top));inset-inline-end:12px;padding:9px 12px;max-width:min(56vw,320px);display:flex;gap:10px;align-items:center}
+  #objBox{top:calc(64px + env(safe-area-inset-top));left:12px;right:auto;padding:9px 12px;max-width:min(56vw,320px);display:flex;gap:10px;align-items:center}
   #arrow{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;font-size:24px;color:var(--accent);
     transition:transform .08s linear}
   #objText{font-size:13px;line-height:1.35}
@@ -42,6 +43,14 @@
   #wanted.on{display:block;animation:pulse 1s infinite alternate}
   @keyframes pulse{from{background:rgba(120,20,16,.55)}to{background:rgba(200,40,30,.8)}}
 
+  /* top-left controls, like the reference */
+  #topBtns{top:calc(10px + env(safe-area-inset-top));left:12px;right:auto;display:flex;gap:8px}
+  #topBtns .ib{width:40px;height:40px;border-radius:12px;background:var(--panel);border:1px solid var(--stroke);
+    display:grid;place-items:center;font-size:16px;pointer-events:auto;color:#dfe6ee}
+  #topBtns .ib.on{background:rgba(255,207,77,.85);color:#14181f}
+  #indRow{top:calc(92px + env(safe-area-inset-top));right:12px;left:auto;display:flex;gap:6px;font-size:15px;color:#4b5563}
+  #indRow .on{color:#ffb020;text-shadow:0 0 8px rgba(255,176,32,.8)}
+  body.noui .hud, body.noui #touch{opacity:0;pointer-events:none}
   /* minimap */
   #mapWrap{bottom:calc(14px + env(safe-area-inset-bottom));inset-inline-end:12px;padding:6px;border-radius:16px}
   #map{display:block;width:118px;height:118px;border-radius:11px;background:#1b2430}
@@ -58,7 +67,8 @@
   #tGas{width:78px;height:78px;right:16px;bottom:calc(104px + env(safe-area-inset-bottom));font-size:15px}
   #tBrake{width:62px;height:62px;right:24px;bottom:calc(26px + env(safe-area-inset-bottom));font-size:14px}
   #tEnter{width:62px;height:62px;right:110px;bottom:calc(30px + env(safe-area-inset-bottom));font-size:12px;line-height:1.1;text-align:center}
-  #tHorn{width:56px;height:56px;right:110px;bottom:calc(108px + env(safe-area-inset-bottom));font-size:12px}
+  #tHorn{width:66px;height:66px;left:88px;bottom:calc(104px + env(safe-area-inset-bottom));font-size:12px}
+  #tHand{width:62px;height:62px;left:16px;bottom:calc(104px + env(safe-area-inset-bottom));font-size:12px}
   @media (pointer: coarse){
     #mapWrap{bottom:auto;inset-inline-end:auto;left:50%;transform:translateX(-50%);top:calc(94px + env(safe-area-inset-top))}
     #map{width:88px;height:88px}
@@ -66,8 +76,10 @@
   /* phone held sideways: the map at the top would sit over the street ahead,
      so drop it to the bottom centre, between the arrows and the pedals */
   @media (pointer: coarse) and (max-height: 520px){
-    #mapWrap{top:auto;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
-    #map{width:76px;height:76px}
+    /* sideways: the bottom centre is where the car is, so the map goes under
+       the speed readout instead */
+    #mapWrap{top:calc(126px + env(safe-area-inset-top));bottom:auto;left:auto;right:12px;transform:none}
+    #map{width:74px;height:74px}
   }
 
   /* start */
@@ -92,7 +104,14 @@
 <body>
 <canvas id="c"></canvas>
 
+<div id="topBtns" class="hud">
+  <div class="ib" id="btnPause">⏸</div>
+  <div class="ib" id="btnCam">📷</div>
+  <div class="ib" id="btnHide">👁</div>
+</div>
+<div id="indRow" class="hud"><span id="indL">◀</span><span id="indR">▶</span><span id="haz">⚠</span></div>
 <div id="speedBox" class="hud card">
+  <div id="gearNo">1</div>
   <div id="speed">0</div>
   <div id="speedUnit">كم/س</div>
   <div id="carName">—</div>
@@ -114,9 +133,10 @@
   <div class="tb" id="tLeft">◀</div>
   <div class="tb" id="tRight">▶</div>
   <div class="tb" id="tGas">بنزين</div>
-  <div class="tb" id="tBrake">فرامل</div>
+  <div class="tb" id="tBrake">رجوع</div>
   <div class="tb" id="tEnter">اركب</div>
   <div class="tb" id="tHorn">كلاكس</div>
+  <div class="tb" id="tHand">هاند</div>
 </div>
 
 <div id="start">
@@ -124,6 +144,9 @@
     <h1>المنصورة <span>3D</span></h1>
     <p>كورنيش النيل، برج الساعة، شوارع المدينة، وعربيات مصرية بنمر مصرية.<br>اسوق في مدينتك.</p>
     <button id="begin">يلا نبدأ</button>
+    <div id="credits" style="margin:14px auto 0;max-width:520px;font-size:11px;line-height:1.5;color:#8f9aa6;text-align:center">
+      موديل الجيلي إمجراند ٧: teenlin3 — CC BY 4.0 · صوت المحرك: Kenney Starter Kit Racing — CC0
+    </div>
     <div class="keys" id="keyHelp">
       <div><kbd>W</kbd><kbd>↑</kbd> بنزين</div>
       <div><kbd>S</kbd><kbd>↓</kbd> فرامل / رجوع</div>

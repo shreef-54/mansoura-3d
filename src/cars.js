@@ -356,5 +356,8 @@ export function makeCar(key, colorOverride, seed = 1, opts = {}){
   }
 
   group.traverse(o => { if (o.isMesh) o.frustumCulled = true; });
-  return { group, body: bodyGroup, wheels: wheelParts, rearMat, indL, indR, type: t, len: t.len, wid: t.wid, name: t.name };
+  /* a slot for a real model, filled by game.js once the GLB has loaded */
+  const glbSlot = new THREE.Group();
+  bodyGroup.add(glbSlot);
+  return { group, body: bodyGroup, bodyMesh: mesh, glbSlot, wheels: wheelParts, rearMat, indL, indR, type: t, len: t.len, wid: t.wid, name: t.name };
 }
