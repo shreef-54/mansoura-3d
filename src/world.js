@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Builder, C } from './build.js';
 import {
-  facadeTextures, shopAtlas, shopEmissive, asphaltTexture, asphaltRoughnessTexture, pavementTexture, waterTexture,
+  facadeTextures, shopAtlas, shopEmissive, asphaltTexture, asphaltRoughnessTexture, dayRoadTexture, pavementTexture, waterTexture,
   waterStreakTexture, farBankLightsTexture,
-  streetSignTexture, billboardTexture, clockTexture, mulberry32, skyTexture
+  streetSignTexture, billboardTexture, clockTexture, mulberry32, skyTexture, daySkyTexture
 } from './tex.js';
 
 export const ROADS = [-220, -110, 0, 110, 220];
@@ -42,11 +42,14 @@ export function buildWorld(scene, onProgress = () => {}){
 
   /* ---------------- roads ---------------- */
   const roadLen = 2 * (CITY + 40);
+  /* the two directions are laid 4 cm apart in height: at the junctions the
+     two boxes used to share one plane and fight for it, which showed up as a
+     paler rectangle of road exactly where a side street crossed */
   for (const x of ROADS){
-    road.box(x, 0.0, -10, ROAD_W, 0.08, roadLen, [1, 1, 1], { su: 16, sv: 16 });
+    road.box(x, -0.02, -10, ROAD_W, 0.08, roadLen, [1, 1, 1], { su: 4, sv: 4 });
   }
   for (const z of ROADS){
-    road.box(0, 0.0, z, roadLen, 0.08, ROAD_W, [1, 1, 1], { su: 16, sv: 16 });
+    road.box(0, 0.0, z, roadLen, 0.08, ROAD_W, [1, 1, 1], { su: 4, sv: 4 });
   }
 
   /* lane dashes + crosswalks */
@@ -540,25 +543,24 @@ export function buildWorld(scene, onProgress = () => {}){
 
   /* ---------------- sky ---------------- */
   const skyGeo = new THREE.SphereGeometry(900, 24, 16);
-  const skyMat = new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false });
+  const skyMat = new THREE.MeshBasicMaterial({ map: daySkyTexture(), side: THREE.BackSide, fog: false, depthWrite: false });
   const sky = new THREE.Mesh(skyGeo, skyMat);
   scene.add(sky);
 
   /* ---------------- finalise meshes ---------------- */
   /* matte plaster/concrete for everything vertex-coloured and untextured */
   const solidMat = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.35
+    vertexColors: true, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.25
   });
   /* pavement: slightly damp, so a soft sheen rather than a mirror */
   const paveMat  = new THREE.MeshStandardMaterial({
-    map: pavementTexture(), color: 0x8f979f, vertexColors: true, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.5
+    map: pavementTexture(), color: 0xc9c9c2, vertexColors: true, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.2
   });
-  /* wet asphalt: darkened albedo, roughness variation from the roughness
-     map (smooth puddle patches mirror the PMREM sky, rough areas stay
-     matte), and a strong environment reflection. No planar mirror. */
+  /* day asphalt: flat even grey, fine grain only, matte, almost no sky
+     reflection - a clean road reads better in sunlight than a varied one. */
   const roadMat  = new THREE.MeshStandardMaterial({
-    map: asphaltTexture(), roughnessMap: asphaltRoughnessTexture(), color: 0xa3aab2,
-    vertexColors: true, roughness: 0.85, metalness: 0.0, envMapIntensity: 2.3
+    map: dayRoadTexture(), color: 0xffffff,
+    vertexColors: true, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.15
   });
   /* shopfronts: lit signs and open interiors glow via the emissive twin */
   const shopMat  = new THREE.MeshStandardMaterial({

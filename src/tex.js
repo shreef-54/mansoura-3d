@@ -30,6 +30,47 @@ const AR_FONT = '"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif';
    Night sky painted for the sphere (and reused as the PMREM environment):
    canvas middle = horizon. Dark blue-black zenith, warm city glow hugging
    the horizon, seeded stars fading toward the horizon, one moon. */
+/* daylight sky: bright blue zenith, pale hazy horizon, a warm sun disc low on
+   one side, soft cloud bands. Drawn once and used both as the dome and as the
+   PMREM source, so reflections and sky agree. */
+export function daySkyTexture(){
+  const W = 2048, H = 1024;
+  const c = cv(W, H), x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.00, '#1d63c4');
+  g.addColorStop(0.30, '#3f8ada');
+  g.addColorStop(0.46, '#8fbde8');
+  g.addColorStop(0.52, '#d6e6f2');
+  g.addColorStop(0.58, '#c9d6dc');
+  g.addColorStop(0.72, '#9aa6ad');
+  g.addColorStop(1.00, '#6f7a82');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  // sun low over the Nile side: a hot core and a wide halo
+  const sx = W * 0.30, sy = H * 0.40;
+  const halo = x.createRadialGradient(sx, sy, 10, sx, sy, 520);
+  halo.addColorStop(0, 'rgba(255,250,235,.95)');
+  halo.addColorStop(0.10, 'rgba(255,246,222,.55)');
+  halo.addColorStop(0.45, 'rgba(255,238,205,.16)');
+  halo.addColorStop(1, 'rgba(255,235,200,0)');
+  x.fillStyle = halo; x.fillRect(0, 0, W, H);
+  x.beginPath(); x.arc(sx, sy, 26, 0, Math.PI * 2);
+  x.fillStyle = 'rgba(255,252,244,.98)'; x.fill();
+
+  // soft cumulus bands near the horizon
+  const r = mulberry32(7);
+  for (let i = 0; i < 26; i++){
+    const bx = r() * W, by = H * (0.40 + r() * 0.13), br = 60 + r() * 170;
+    const rg = x.createRadialGradient(bx, by, 4, bx, by, br);
+    rg.addColorStop(0, `rgba(255,255,255,${0.30 + r() * 0.25})`);
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.save(); x.translate(bx, by); x.scale(1, 0.34); x.translate(-bx, -by);
+    x.fillStyle = rg; x.fillRect(bx - br, by - br, br * 2, br * 2);
+    x.restore();
+  }
+  return mkTex(c, 1, 1);
+}
+
 export function skyTexture(){
   const W = 2048, H = 1024;
   const c = cv(W, H), x = c.getContext('2d');
@@ -140,6 +181,28 @@ export function asphaltTexture(){
     x.beginPath();
     x.ellipse(r() * 256, r() * 256, 14 + r() * 30, 10 + r() * 20, r() * 3, 0, 7);
     x.fill();
+  }
+  return mkTex(c, 1, 1);
+}
+
+/* Daytime road surface: one flat even grey with only fine grain. The wet
+   texture's damp patches and repairs read as oil stains in daylight, so the
+   day version carries no large-scale variation at all - the lane markings
+   and the kerb do the work instead. Grain is fine enough (tiled at 4 m) that
+   it reads as tarmac, not dirt. */
+export function dayRoadTexture(){
+  const c = cv(512, 512), x = c.getContext('2d');
+  x.fillStyle = '#6d7075'; x.fillRect(0, 0, 512, 512);
+  const r = mulberry32(41);
+  for (let i = 0; i < 26000; i++){
+    const g = 96 + Math.floor(r() * 30);
+    x.fillStyle = `rgba(${g},${g + 1},${g + 4},${0.10 + r() * 0.22})`;
+    x.fillRect(r() * 512, r() * 512, 1 + r() * 1.6, 1 + r() * 1.6);
+  }
+  for (let i = 0; i < 5000; i++){
+    const g = 88 + Math.floor(r() * 20);
+    x.fillStyle = `rgba(${g},${g + 1},${g + 3},${0.10 + r() * 0.16})`;
+    x.fillRect(r() * 512, r() * 512, 1, 1);
   }
   return mkTex(c, 1, 1);
 }
