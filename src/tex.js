@@ -1,0 +1,308 @@
+import * as THREE from 'three';
+
+/* ---------- helpers ---------- */
+export function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+export function pick(r, arr){ return arr[Math.floor(r() * arr.length) % arr.length]; }
+
+function cv(w, h){
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+function mkTex(canvas, rx = 1, ry = 1){
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const AR_FONT = '"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif';
+
+/* ---------- sky ---------- */
+export function skyTexture(){
+  const c = cv(64, 256), x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0.00, '#4b8fd4');
+  g.addColorStop(0.42, '#9cc4e4');
+  g.addColorStop(0.62, '#d9e6ee');
+  g.addColorStop(0.78, '#e8e3d6');
+  g.addColorStop(1.00, '#d8d2c4');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 256);
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- asphalt ---------- */
+export function asphaltTexture(){
+  const c = cv(256, 256), x = c.getContext('2d');
+  x.fillStyle = '#484b50'; x.fillRect(0, 0, 256, 256);
+  const r = mulberry32(7);
+  for (let i = 0; i < 5200; i++){
+    const g = 54 + Math.floor(r() * 46);
+    x.fillStyle = `rgba(${g},${g + 2},${g + 5},${0.25 + r() * 0.5})`;
+    x.fillRect(r() * 256, r() * 256, 1 + r() * 2, 1 + r() * 2);
+  }
+  // patches / repairs
+  for (let i = 0; i < 7; i++){
+    x.fillStyle = `rgba(58,60,64,${0.10 + r() * 0.10})`;
+    x.beginPath();
+    x.ellipse(r() * 256, r() * 256, 8 + r() * 22, 6 + r() * 16, r() * 3, 0, 7);
+    x.fill();
+  }
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- pavement ---------- */
+export function pavementTexture(){
+  const c = cv(128, 128), x = c.getContext('2d');
+  x.fillStyle = '#b8b2a4'; x.fillRect(0, 0, 128, 128);
+  const r = mulberry32(11);
+  x.strokeStyle = 'rgba(90,86,78,.35)'; x.lineWidth = 2;
+  for (let i = 0; i <= 4; i++){
+    x.beginPath(); x.moveTo(i * 32, 0); x.lineTo(i * 32, 128); x.stroke();
+    x.beginPath(); x.moveTo(0, i * 32); x.lineTo(128, i * 32); x.stroke();
+  }
+  for (let i = 0; i < 700; i++){
+    x.fillStyle = `rgba(120,114,104,${r() * 0.25})`;
+    x.fillRect(r() * 128, r() * 128, 2, 2);
+  }
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- water ---------- */
+export function waterTexture(){
+  const c = cv(256, 256), x = c.getContext('2d');
+  x.fillStyle = '#3d8aa8'; x.fillRect(0, 0, 256, 256);
+  const r = mulberry32(23);
+  for (let i = 0; i < 900; i++){
+    const w = 6 + r() * 40;
+    x.fillStyle = `rgba(${90 + r() * 90},${150 + r() * 70},${180 + r() * 60},${0.05 + r() * 0.16})`;
+    x.fillRect(r() * 256, r() * 256, w, 1 + r() * 2);
+  }
+  for (let i = 0; i < 260; i++){
+    x.fillStyle = `rgba(255,255,255,${0.04 + r() * 0.12})`;
+    x.fillRect(r() * 256, r() * 256, 2 + r() * 9, 1);
+  }
+  return mkTex(c, 26, 26);
+}
+
+/* ---------- building facade (one tile = one floor, ~3.2m x 3.0m) ---------- */
+const FACADE_PALETTES = [
+  { wall: '#e7dcc2', trim: '#cfc3a6', glass: '#5d7183', shut: '#8f6f4e' },
+  { wall: '#dcc9a6', trim: '#c2ae8a', glass: '#54697c', shut: '#7d5f45' },
+  { wall: '#cfae90', trim: '#b8977a', glass: '#4f6274', shut: '#6f5340' },
+  { wall: '#c9c6bd', trim: '#aeaba2', glass: '#5a6b7a', shut: '#6b6a64' },
+  { wall: '#e9d9b0', trim: '#d2c094', glass: '#607689', shut: '#8a6a48' },
+  { wall: '#c2b7a4', trim: '#a89d8a', glass: '#556878', shut: '#6d5744' }
+];
+
+export function facadeTexture(variant, seed){
+  const p = FACADE_PALETTES[variant % FACADE_PALETTES.length];
+  const r = mulberry32(seed);
+  const c = cv(256, 256), x = c.getContext('2d');
+
+  x.fillStyle = p.wall; x.fillRect(0, 0, 256, 256);
+  // grime
+  for (let i = 0; i < 500; i++){
+    x.fillStyle = `rgba(120,110,95,${r() * 0.07})`;
+    x.fillRect(r() * 256, r() * 256, 2 + r() * 12, 2 + r() * 12);
+  }
+  // floor slab line at the bottom
+  x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(0, 246, 256, 10);
+  x.fillStyle = 'rgba(60,52,40,.22)'; x.fillRect(0, 240, 256, 6);
+
+  // balcony band
+  const hasBalcony = r() > 0.32;
+  if (hasBalcony){
+    x.fillStyle = 'rgba(0,0,0,.10)'; x.fillRect(0, 196, 256, 10);
+    x.fillStyle = p.trim; x.fillRect(0, 204, 256, 12);
+    x.strokeStyle = 'rgba(30,30,30,.45)'; x.lineWidth = 3;
+    for (let i = 6; i < 256; i += 13){
+      x.beginPath(); x.moveTo(i, 206); x.lineTo(i, 240); x.stroke();
+    }
+    x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, 236, 256, 12);
+  }
+
+  // two windows
+  const winY = hasBalcony ? 46 : 62;
+  const winH = hasBalcony ? 140 : 150;
+  for (let k = 0; k < 2; k++){
+    const wx = k === 0 ? 26 : 148;
+    const ww = 82;
+    x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(wx - 3, winY - 3, ww + 6, winH + 6);
+    x.fillStyle = '#f2ede2'; x.fillRect(wx - 2, winY - 2, ww + 4, winH + 4);
+    const g = x.createLinearGradient(wx, winY, wx + ww, winY + winH);
+    g.addColorStop(0, p.glass); g.addColorStop(0.5, '#33414f'); g.addColorStop(1, p.glass);
+    x.fillStyle = g; x.fillRect(wx, winY, ww, winH);
+    // mullion
+    x.fillStyle = 'rgba(240,235,225,.75)';
+    x.fillRect(wx + ww / 2 - 2, winY, 4, winH);
+    x.fillRect(wx, winY + winH * 0.42, ww, 4);
+    // shutters on some
+    if (r() > 0.5){
+      x.fillStyle = p.shut;
+      x.fillRect(wx - 16, winY, 14, winH);
+      x.fillRect(wx + ww + 2, winY, 14, winH);
+      x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 1;
+      for (let s = winY + 4; s < winY + winH; s += 7){
+        x.beginPath(); x.moveTo(wx - 15, s); x.lineTo(wx - 3, s); x.stroke();
+        x.beginPath(); x.moveTo(wx + ww + 3, s); x.lineTo(wx + ww + 15, s); x.stroke();
+      }
+    }
+    // AC unit
+    if (r() > 0.62){
+      x.fillStyle = '#d8d8d2'; x.fillRect(wx + 8, winY + winH + 8, 40, 24);
+      x.fillStyle = '#b6b6b0'; x.fillRect(wx + 10, winY + winH + 10, 36, 8);
+    }
+  }
+
+  // laundry line on some floors
+  if (r() > 0.72){
+    const ly = 30;
+    x.strokeStyle = 'rgba(50,50,50,.5)'; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(10, ly); x.lineTo(246, ly); x.stroke();
+    const cols = ['#d9584a', '#4a7fd9', '#e8d24a', '#59b56a', '#d9a04a', '#f0f0f0'];
+    for (let i = 0; i < 5; i++){
+      x.fillStyle = cols[Math.floor(r() * cols.length)];
+      const cx2 = 24 + i * 46 + r() * 8;
+      x.fillRect(cx2, ly, 20, 26 + r() * 12);
+    }
+  }
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- shopfront atlas: 4 x 2 cells of 512x256 ---------- */
+export const SHOP_NAMES = [
+  'مطعم الشرق', 'صيدلية النور', 'بقالة الحاج سيد', 'موبايلات المنصورة',
+  'كافيه النيل', 'فرن العيش البلدي', 'مكتبة الأمل', 'حلاق الأسطى رمضان'
+];
+export function shopAtlas(){
+  const c = cv(2048, 512), x = c.getContext('2d');
+  const r = mulberry32(41);
+  const signCols = ['#b8352f', '#1f6b4a', '#1d4e89', '#c07a1e', '#7a2f6b', '#2b2b2b', '#166b6b', '#a63d2a'];
+  for (let i = 0; i < 8; i++){
+    const cx0 = (i % 4) * 512, cy0 = Math.floor(i / 4) * 256;
+    // shopfront
+    x.fillStyle = '#2b2f36'; x.fillRect(cx0, cy0, 512, 256);
+    // sign band
+    x.fillStyle = signCols[i % signCols.length];
+    x.fillRect(cx0, cy0, 512, 78);
+    x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(cx0, cy0 + 70, 512, 8);
+    x.fillStyle = '#fff';
+    x.font = `700 46px ${AR_FONT}`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.direction = 'rtl';
+    x.fillText(SHOP_NAMES[i], cx0 + 256, cy0 + 40);
+    // glass / shutter
+    const shutter = r() > 0.45;
+    if (shutter){
+      x.fillStyle = '#8d8f92'; x.fillRect(cx0 + 14, cy0 + 92, 484, 150);
+      x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2;
+      for (let s = cy0 + 96; s < cy0 + 240; s += 9){
+        x.beginPath(); x.moveTo(cx0 + 14, s); x.lineTo(cx0 + 498, s); x.stroke();
+      }
+    } else {
+      const g = x.createLinearGradient(cx0, cy0 + 92, cx0, cy0 + 242);
+      g.addColorStop(0, '#3c4b5c'); g.addColorStop(1, '#1d242c');
+      x.fillStyle = g; x.fillRect(cx0 + 14, cy0 + 92, 484, 150);
+      x.fillStyle = 'rgba(255,236,180,.35)';
+      x.fillRect(cx0 + 30, cy0 + 104, 130, 90);
+      x.fillRect(cx0 + 350, cy0 + 104, 130, 90);
+      x.fillStyle = '#5a4636';
+      x.fillRect(cx0 + 200, cy0 + 96, 8, 146);
+      x.fillRect(cx0 + 304, cy0 + 96, 8, 146);
+    }
+    // door frame
+    x.strokeStyle = '#1a1d22'; x.lineWidth = 6;
+    x.strokeRect(cx0 + 12, cy0 + 90, 488, 154);
+  }
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- egyptian plate ---------- */
+const AR_LETTERS = ['أ', 'ب', 'ج', 'د', 'ر', 'س', 'ص', 'ط', 'ع', 'ف', 'ق', 'ك', 'ل', 'م', 'ن', 'هـ'];
+export function plateTexture(seed){
+  const r = mulberry32(seed);
+  const c = cv(256, 96), x = c.getContext('2d');
+  x.fillStyle = '#f4f2ec'; x.fillRect(0, 0, 256, 96);
+  x.strokeStyle = '#1b1b1b'; x.lineWidth = 7; x.strokeRect(3.5, 3.5, 249, 89);
+  x.fillStyle = '#111';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.direction = 'rtl';
+  // letters (right block)
+  const letters = [];
+  for (let i = 0; i < 3; i++) letters.push(AR_LETTERS[Math.floor(r() * AR_LETTERS.length)]);
+  x.font = `700 34px ${AR_FONT}`;
+  x.fillText(letters.join(' '), 96, 30);
+  // numerals (arabic-indic)
+  const dig = [];
+  for (let i = 0; i < 4; i++) dig.push(String(Math.floor(r() * 10)).replace(/[0-9]/, d => '٠١٢٣٤٥٦٧٨٩'[+d]));
+  x.font = `700 38px ${AR_FONT}`;
+  x.fillText(dig.join(' '), 96, 68);
+  // egypt marking
+  x.strokeStyle = '#111'; x.lineWidth = 3;
+  x.beginPath(); x.moveTo(196, 8); x.lineTo(196, 88); x.stroke();
+  x.font = `700 26px ${AR_FONT}`;
+  x.fillStyle = '#111';
+  x.fillText('مصر', 226, 50);
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- street name sign ---------- */
+export function streetSignTexture(name){
+  const c = cv(512, 128), x = c.getContext('2d');
+  x.fillStyle = '#146b3a'; x.fillRect(0, 0, 512, 128);
+  x.strokeStyle = '#f2f2ee'; x.lineWidth = 8; x.strokeRect(6, 6, 500, 116);
+  x.fillStyle = '#fff';
+  x.font = `700 56px ${AR_FONT}`;
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.direction = 'rtl';
+  x.fillText(name, 256, 68);
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- billboard ---------- */
+export function billboardTexture(title, sub){
+  const c = cv(512, 256), x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 512, 256);
+  g.addColorStop(0, '#0f3d63'); g.addColorStop(1, '#1d7fa8');
+  x.fillStyle = g; x.fillRect(0, 0, 512, 256);
+  x.fillStyle = 'rgba(255,255,255,.08)';
+  for (let i = 0; i < 8; i++) x.fillRect(0, i * 34, 512, 12);
+  x.fillStyle = '#fff';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl';
+  x.font = `800 84px ${AR_FONT}`;
+  x.fillText(title, 256, 100);
+  x.font = `600 40px ${AR_FONT}`;
+  x.fillStyle = '#ffd75e';
+  x.fillText(sub, 256, 180);
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- clock face ---------- */
+export function clockTexture(){
+  const c = cv(256, 256), x = c.getContext('2d');
+  x.fillStyle = '#f6f2e6'; x.beginPath(); x.arc(128, 128, 124, 0, 7); x.fill();
+  x.strokeStyle = '#20242a'; x.lineWidth = 8; x.beginPath(); x.arc(128, 128, 120, 0, 7); x.stroke();
+  x.fillStyle = '#20242a';
+  for (let i = 0; i < 12; i++){
+    const a = i * Math.PI / 6;
+    x.save(); x.translate(128, 128); x.rotate(a);
+    x.fillRect(-4, -110, 8, 22);
+    x.restore();
+  }
+  x.strokeStyle = '#1a1d22'; x.lineCap = 'round';
+  x.lineWidth = 10; x.beginPath(); x.moveTo(128, 128); x.lineTo(128, 60); x.stroke();
+  x.lineWidth = 7; x.beginPath(); x.moveTo(128, 128); x.lineTo(182, 150); x.stroke();
+  x.fillStyle = '#1a1d22'; x.beginPath(); x.arc(128, 128, 9, 0, 7); x.fill();
+  return mkTex(c, 1, 1);
+}
+
+/* ---------- palm frond / leaf alpha not needed; solid geometry instead ---------- */
