@@ -473,6 +473,8 @@ function toggleVehicle(){
     player.fz = c.z - Math.sin(c.yaw) * 2.2;
     player.fyaw = c.yaw;
     c.speed = 0;
+    c.vx = 0; c.vz = 0; c.vLat = 0; c.yawRate = 0;
+    c.group.visible = true;
     c.isPlayer = false;
     player.car = null;
     footAvatar.visible = true;
@@ -484,6 +486,7 @@ function toggleVehicle(){
     player.car = c;
     c.isPlayer = true;
     c.speed = 0;
+    c.vx = 0; c.vz = 0; c.vLat = 0; c.yawRate = 0;
     if (c.ai){ c.ai = null; }
     footAvatar.visible = false;
     enterBtn.textContent = 'انزل';
