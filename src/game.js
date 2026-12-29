@@ -535,7 +535,7 @@ const FOOT_CAM = { back: 5.8, up: 3.4, look: 9 };
    pitch instead of chasing it. A touch of nose-down keeps the dash and the
    road in the same frame. */
 const camQuat = new THREE.Quaternion();
-const COCKPIT_TILT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.09, 0, 0, 'XYZ'));
+const COCKPIT_TILT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.02, 0, 0, 'XYZ'));
 function updateCockpit(){
   const c = player.car;
   if (!c || !c.eye) return false;
@@ -1009,7 +1009,7 @@ beginBtn.addEventListener('click', () => {
 
 /* debug hook for automated checks */
 window.__G = {
-  renderer, scene, camera,
+  renderer, scene, camera, THREE,
   get fps(){ return fps; },
   get player(){ return player; },
   get cars(){ return cars; },
