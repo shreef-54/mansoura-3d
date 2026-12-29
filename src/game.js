@@ -267,21 +267,24 @@ function spawnPeds(n){
     else { x = blk.x0 - 1.5; z = blk.z0 + Math.random() * (blk.z1 - blk.z0); }
     addPed(x, z);
   }
+  if (n <= 0) return;
   for (let i = 0; i < 16; i++){
     addPed(-210 + i * 27 + Math.random() * 12, CORNICHE_Z - HALF - 5 - Math.random() * 16);
   }
 }
-spawnPeds(34);
+/* no pedestrians: this is a car game, and one of them was standing in the
+   road where the player drives. Kept as a call so the crowd can come back. */
+spawnPeds(0);
 
 /* all pedestrians share three InstancedMeshes (torso/legs/head) instead of
    ~150 small meshes — same look, three draw calls */
-const pedMeshes = pedGeo.map(({ gg, m }) => {
+const pedMeshes = peds.length ? pedGeo.map(({ gg, m }) => {
   const im = new THREE.InstancedMesh(gg, m, peds.length);
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   im.frustumCulled = false;
   scene.add(im);
   return im;
-});
+}) : [];
 const _pedMtx = new THREE.Matrix4();
 const _pedQ = new THREE.Quaternion();
 const _pedE = new THREE.Euler();

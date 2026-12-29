@@ -77,8 +77,8 @@ export function buildWorld(scene, onProgress = () => {}){
         solid.box(x - HALF - 2.6, 0.06, z + k * 1.7, 3.4, 0.02, 1.0, white);
         solid.box(x + HALF + 2.6, 0.06, z + k * 1.7, 3.4, 0.02, 1.0, white);
       }
-      // centre hatch
-      solid.box(x, 0.055, z, 1.1, 0.02, 1.1, yellow);
+      // no yellow centre hatch: from the low chase camera it fills the corner
+      // of the screen as a flat yellow wedge that reads as a stray object
     }
   }
 
