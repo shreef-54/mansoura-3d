@@ -555,11 +555,11 @@ resize();
    steering geometry, and a body that leans into corners and dives under
    braking. Same one-hand touch controls. */
 const CARP = {
-  maxFwd: 33, maxRev: -9,
-  engine: 9.4, brakeDecel: 21, reverse: 6.5,
-  rollResist: 0.35, engineBrake: 1.7, airDrag: 0.0009,
-  gripMax: 9.6, gripStiff: 9.5, handGrip: 2.3,
-  wheelbase: 2.6, maxSteer: 0.58
+  maxFwd: 51.5, maxRev: -9,          // 185 km/h top, not the old 119
+  engine: 3.0, brakeDecel: 9.5, reverse: 6.5,   // 1.6 sedan: ~11 s to 100, ~40 m to stop
+  rollResist: 0.15, engineBrake: 1.7, airDrag: 0.0002,
+  gripMax: 9.6, gripStiff: 9.5, handGrip: 2.3,  // ~1 g of lateral grip
+  wheelbase: 2.6, maxSteer: 0.61                 // 35 degrees at a crawl
 };
 
 function updatePlayerCar(dt){
@@ -578,14 +578,18 @@ function updatePlayerCar(dt){
 
   /* steering lock shrinks with speed; it unwinds faster than it winds on */
   const steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-  const lock = CARP.maxSteer * (1 - 0.60 * Math.min(1, spd / 34));
+  const lock = CARP.maxSteer * (1 - 0.86 * Math.min(1, spd / CARP.maxFwd));
   c.steerAngle += (steerIn * lock - c.steerAngle) * (1 - Math.exp(-dt * (steerIn ? 6.5 : 11)));
 
   /* longitudinal */
   let aLong = 0;
   if (input.gas){
-    if (vLong > -0.4) aLong += CARP.engine * (1 - 0.72 * Math.min(1, vLong / CARP.maxFwd));
-    else aLong += 9;
+    /* a torque curve that fades towards the top speed instead of the old
+       flat arcade shove: full pull low down, nothing left at 185 */
+    if (vLong > -0.4){
+      const r = Math.min(1.15, Math.max(0, vLong / CARP.maxFwd));
+      aLong += CARP.engine * (1 - r * r * 0.72);   // fades towards 185, not to zero
+    } else aLong += 9;
   }
   if (input.brake){
     if (vLong > 0.6) aLong -= CARP.brakeDecel;
@@ -610,7 +614,12 @@ function updatePlayerCar(dt){
 
   /* yaw from the steering geometry, rate-limited so the car has weight */
   const wantYaw = (vLong / CARP.wheelbase) * Math.tan(c.steerAngle);
-  let dYaw = wantYaw - c.yawRate;
+  /* the tyres cannot hold more than gripMax of lateral acceleration, so the
+     car cannot rotate faster than that allows: this is what stops the old
+     arcade pivot on the spot */
+  const yawGrip = (input.hand ? CARP.handGrip * 1.6 : CARP.gripMax) / Math.max(4, Math.abs(vLong));
+  const wantCapped = Math.max(-yawGrip, Math.min(yawGrip, wantYaw));
+  let dYaw = wantCapped - c.yawRate;
   const yawMax = (input.hand ? 8.5 : 6.2) * dt;
   if (dYaw > yawMax) dYaw = yawMax;
   if (dYaw < -yawMax) dYaw = -yawMax;
@@ -1043,6 +1052,20 @@ window.__G = {
   get engineFreq(){ return engineOsc ? engineOsc.frequency.value : 0; },
   input, toggleVehicle, world, crime, policeCars,
   setInput(k, v){ input[k] = v; },
+  /* headless physics driver: runs the car update without rendering, so
+     acceleration and braking can be measured independently of frame rate */
+  sim(seconds, dt = 1/120){
+    const c = player.car; if (!c) return null;
+    const n = Math.round(seconds / dt);
+    for (let i = 0; i < n; i++) updatePlayerCar(dt);
+    return { speed: c.speed, x: c.x, z: c.z, yaw: c.yaw, vLat: c.vLat };
+  },
+  resetCar(x, z, yaw){
+    const c = player.car; if (!c) return null;
+    c.x = x; c.z = z; c.yaw = yaw; c.speed = 0; c.vx = 0; c.vz = 0; c.vLat = 0;
+    c.yawRate = 0; c.steerAngle = 0; c.spin = 0;
+    return true;
+  },
   teleport(x, z, yaw){ if (player.car){ player.car.x = x; player.car.z = z; player.car.yaw = yaw; player.car.speed = 0; player.car.vx = 0; player.car.vz = 0; player.car.vLat = 0; player.car.yawRate = 0; player.car.steerAngle = 0; } }
 };
 
