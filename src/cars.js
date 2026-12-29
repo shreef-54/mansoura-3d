@@ -27,7 +27,7 @@ for (let i = 0; i < 12; i++){
   const tex = plateTexture(900 + i * 37);
   plateMats.push(new THREE.MeshStandardMaterial({
     map: tex, roughness: 0.42, metalness: 0.08,
-    emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.10
+    emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.30
   }));
 }
 const plateGeo = new THREE.PlaneGeometry(0.56, 0.14);
