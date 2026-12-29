@@ -169,6 +169,7 @@ function spawnCar(typeKey, x, z, yaw, opts = {}){
   scene.add(car.group);
   const obj = {
     typeKey, group: car.group, body: car.body, wheels: car.wheels, rearMat: car.rearMat,
+    indL: car.indL, indR: car.indR,
     name: car.name, len: car.len, wid: car.wid,
     x, z, yaw, speed: 0, steer: 0, vLat: 0, yawRate: 0, steerAngle: 0, spin: 0, roll: 0, pitch: 0,
     parked: !!opts.parked, ai: opts.ai || null, isPlayer: false,
@@ -671,10 +672,16 @@ function updatePlayerCar(dt){
   }
 
   /* brake lights */
-  if (c.rearMat){
-    const on = (input.brake && vLong > -0.2) || input.hand;
+  if (c.rearMat){    const on = (input.brake && vLong > -0.2) || input.hand;
     const k = on ? 2.2 : 1.0;
     if (c.rearMat.__k !== k){ c.rearMat.__k = k; c.rearMat.color.setScalar(k); }
+  }
+
+  /* indicators blink with the steering, no extra buttons on the phone */
+  if (c.indL && c.indR){
+    const blink = (performance.now() % 760) < 400;
+    c.indL.visible = blink && c.steerAngle > 0.12;
+    c.indR.visible = blink && c.steerAngle < -0.12;
   }
 
   /* for the effects layer */
@@ -807,7 +814,7 @@ function updateCamera(dt){
      inside the body and fill the screen with a grey slab: hide it there */
   if (!player.onFoot && player.car && player.car.group){
     const d = Math.hypot(camPos.x - player.car.x, camPos.z - player.car.z);
-    player.car.group.visible = d > 3.3;
+    player.car.group.visible = d > 2.4;
   }
   camTarget.lerp(new THREE.Vector3(tx, 1.4, tz), k);
   camera.position.copy(camPos);

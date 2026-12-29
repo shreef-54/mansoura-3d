@@ -332,6 +332,29 @@ export function makeCar(key, colorOverride, seed = 1, opts = {}){
     }
   }
 
+  /* indicators: small amber lamps at the four corners, one mesh per side */
+  let indL = null, indR = null;
+  if (opts.detailed){
+    const s0i = t.sections[0], sNi = t.sections[t.sections.length - 1];
+    const indMat = new THREE.MeshBasicMaterial({ color: 0xffa018, side: THREE.DoubleSide });
+    const makeInd = (side) => {
+      const ib = new Builder();
+      const x1 = side * s0i.hw * 0.93, x2 = side * s0i.hw * 0.60;
+      ib.quad([x1, 0.60, s0i.z - 0.012], [x2, 0.60, s0i.z - 0.012], [x2, 0.70, s0i.z - 0.012], [x1, 0.70, s0i.z - 0.012],
+        [0,0,0,0,0,0,0,0], C('#ffffff'));
+      const y1 = side * sNi.hw * 0.93, y2 = side * sNi.hw * 0.60;
+      ib.quad([y1, 0.60, sNi.z + 0.012], [y2, 0.60, sNi.z + 0.012], [y2, 0.70, sNi.z + 0.012], [y1, 0.70, sNi.z + 0.012],
+        [0,0,0,0,0,0,0,0], C('#ffffff'));
+      const m = new THREE.Mesh(ib.build(), indMat);
+      m.visible = false;
+      return m;
+    };
+    indL = makeInd(1);
+    indR = makeInd(-1);
+    group.add(indL);
+    group.add(indR);
+  }
+
   group.traverse(o => { if (o.isMesh) o.frustumCulled = true; });
-  return { group, body: bodyGroup, wheels: wheelParts, rearMat, type: t, len: t.len, wid: t.wid, name: t.name };
+  return { group, body: bodyGroup, wheels: wheelParts, rearMat, indL, indR, type: t, len: t.len, wid: t.wid, name: t.name };
 }
