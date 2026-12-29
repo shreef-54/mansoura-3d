@@ -420,6 +420,10 @@ bindTouch('tBrake', 'brake');
 bindTouch('tLeft', 'left');
 bindTouch('tRight', 'right');
 bindTouch('tHand', 'hand');
+$('btnPause').addEventListener('click', (e) => { e.preventDefault(); camMode = 0; toast('وقفة'); });
+$('btnCam').addEventListener('click', (e) => { e.preventDefault(); camMode = (camMode + 1) % 3; });
+$('btnHide').addEventListener('click', (e) => { e.preventDefault(); document.body.classList.toggle('noui'); $('btnHide').classList.toggle('on', document.body.classList.contains('noui')); });
+$('haz').addEventListener('click', (e) => { e.preventDefault(); input.hazard = !input.hazard; $('haz').classList.toggle('on', input.hazard); });
 $('tEnter').addEventListener('click', (e) => { e.preventDefault(); toggleVehicle(); });
 $('tHorn').addEventListener('click', (e) => { e.preventDefault(); horn(); });
 
@@ -881,7 +885,7 @@ function updateCamera(dt){
 }
 
 /* ---------------- HUD ---------------- */
-const speedEl = $('speed'), gearEl = $('gearNo'), carNameEl = $('carName'), objTitleEl = $('objTitle'), objDistEl = $('objDist'), arrowEl = $('arrow');
+const speedEl = $('speed'), gearEl = $('gearNo'), indLEl = $('indL'), indREl = $('indR'), carNameEl = $('carName'), objTitleEl = $('objTitle'), objDistEl = $('objDist'), arrowEl = $('arrow');
 const mapCtx = $('map').getContext('2d');
 let hudT = 0;
 
@@ -891,6 +895,13 @@ function updateHUD(dt){
   const spd = inCar ? Math.abs(player.car.speed) * 3.6 : 0;
   speedEl.textContent = Math.round(spd);
   if (gearEl) gearEl.textContent = player.onFoot ? '—' : String((player.car && player.car.gearNo) || 1);
+  if (indLEl){
+    const blinkOn = (performance.now() % 760) < 400;
+    const left = !player.onFoot && player.car && (input.hazard || player.car.steerAngle > 0.12) && blinkOn;
+    const right = !player.onFoot && player.car && (input.hazard || player.car.steerAngle < -0.12) && blinkOn;
+    indLEl.classList.toggle('on', !!left);
+    indREl.classList.toggle('on', !!right);
+  }
   carNameEl.textContent = inCar ? player.car.name : 'ماشي على رجلك';
 
   if (performance.now() < toastUntil){
