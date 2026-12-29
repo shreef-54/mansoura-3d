@@ -393,7 +393,7 @@ export function facadeTexture(variant, seed){
 /* ---------- shopfront atlas: 4 x 2 cells of 512x256 ---------- */
 export const SHOP_NAMES = [
   'مطعم الشرق', 'صيدلية النور', 'بقالة الحاج سيد', 'موبايلات المنصورة',
-  'كافيه النيل', 'فرن العيش البلدي', 'مكتبة الأمل', 'حلاق الأسطى رمضان'
+  'كشري التحرير', 'فول وطعمية الزعيم', 'فرن العيش البلدي', 'حلاق الأسطى رمضان'
 ];
 export function shopAtlas(){
   const c = cv(2048, 512), x = c.getContext('2d');

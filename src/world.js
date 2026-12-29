@@ -86,8 +86,10 @@ export function buildWorld(scene, onProgress = () => {}){
   /* Street-level props in front of the shops: the things he would recognise
      from his own street. All plain boxes merged into the existing meshes, so
      no extra draw calls. */
-  const PROP_KINDS = ['koshary', 'foul', 'mobile', 'pharmacy', 'baqala', 'barber'];
-  let propI = 0;
+  /* One prop per sign in the shop atlas, so the thing outside matches the
+     name above it (a green cross only ever hangs over a صيدلية). Order is the
+     order of SHOP_NAMES in tex.js. */
+  const PROP_FOR_CELL = ['koshary', 'pharmacy', 'baqala', 'mobile', 'koshary', 'foul', null, 'barber'];
   const propSpots = [];
   function streetProp(kind, x, z, nx, nz){
     propSpots.push({ kind, x: x + nx * 1.2, z: z + nz * 1.2, nx, nz });
@@ -158,7 +160,8 @@ export function buildWorld(scene, onProgress = () => {}){
         const bw = f.axis === 'x' ? unit : 0.2;
         const bd = f.axis === 'x' ? 0.2 : unit;
         if (hasShops){
-          shop.box(px, 1.9, pz, bw, 3.8, bd, [1, 1, 1], { cell: shopCell(Math.floor(rnd() * 8)) });
+          const cell = Math.floor(rnd() * 8);
+          shop.box(px, 1.9, pz, bw, 3.8, bd, [1, 1, 1], { cell: shopCell(cell) });
           if (rnd() > 0.45){
             const ac = AWNING[Math.floor(rnd() * AWNING.length)];
             const ox = f.axis === 'x' ? px : f.x + (f.x > cx ? 0.9 : -0.9);
@@ -168,7 +171,8 @@ export function buildWorld(scene, onProgress = () => {}){
           if (rnd() > 0.72){
             const nx = f.axis === 'x' ? 0 : (f.x > cx ? 1 : -1);
             const nz = f.axis === 'x' ? f.nz : 0;
-            streetProp(PROP_KINDS[propI++ % PROP_KINDS.length], px, pz, nx, nz);
+            const pk = PROP_FOR_CELL[cell];
+            if (pk) streetProp(pk, px, pz, nx, nz);
           }
         } else {
           solid.box(px, 1.9, pz, f.axis === 'x' ? bw : 0.24, 3.8, f.axis === 'x' ? 0.24 : bd, C('#d9d2c2'));
