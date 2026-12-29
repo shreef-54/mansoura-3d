@@ -115,19 +115,23 @@ function sideGlass(b, x, z0, z1, y0, y1, col, inward){
   else       b.quad([X, y0, z0], [X, y0, z1], [X, y1, z1], [X, y1, z0], [0,0,0,0,0,0,0,0], col);
 }
 
-function lights(b, sections, colFront, colRear){
+function lights(b, sections, colFront, colRear, which = 'both'){
   const a = sections[0], z = sections[sections.length - 1];
   const hy = 0.10;
-  // headlights
-  b.quad([a.hw * 0.92, 0.62, a.z - 0.005], [a.hw * 0.15, 0.62, a.z - 0.005], [a.hw * 0.15, 0.62 + hy * 2, a.z - 0.005], [a.hw * 0.92, 0.62 + hy * 2, a.z - 0.005],
-    [0,0,0,0,0,0,0,0], colFront);
-  b.quad([-a.hw * 0.15, 0.62, a.z - 0.005], [-a.hw * 0.92, 0.62, a.z - 0.005], [-a.hw * 0.92, 0.62 + hy * 2, a.z - 0.005], [-a.hw * 0.15, 0.62 + hy * 2, a.z - 0.005],
-    [0,0,0,0,0,0,0,0], colFront);
-  // taillights
-  b.quad([-z.hw * 0.92, 0.62, z.z + 0.005], [-z.hw * 0.15, 0.62, z.z + 0.005], [-z.hw * 0.15, 0.62 + hy * 2, z.z + 0.005], [-z.hw * 0.92, 0.62 + hy * 2, z.z + 0.005],
-    [0,0,0,0,0,0,0,0], colRear);
-  b.quad([z.hw * 0.15, 0.62, z.z + 0.005], [z.hw * 0.92, 0.62, z.z + 0.005], [z.hw * 0.92, 0.62 + hy * 2, z.z + 0.005], [z.hw * 0.15, 0.62 + hy * 2, z.z + 0.005],
-    [0,0,0,0,0,0,0,0], colRear);
+  if (which !== 'rear'){
+    // headlights
+    b.quad([a.hw * 0.92, 0.62, a.z - 0.005], [a.hw * 0.15, 0.62, a.z - 0.005], [a.hw * 0.15, 0.62 + hy * 2, a.z - 0.005], [a.hw * 0.92, 0.62 + hy * 2, a.z - 0.005],
+      [0,0,0,0,0,0,0,0], colFront);
+    b.quad([-a.hw * 0.15, 0.62, a.z - 0.005], [-a.hw * 0.92, 0.62, a.z - 0.005], [-a.hw * 0.92, 0.62 + hy * 2, a.z - 0.005], [-a.hw * 0.15, 0.62 + hy * 2, a.z - 0.005],
+      [0,0,0,0,0,0,0,0], colFront);
+  }
+  if (which !== 'front'){
+    // taillights
+    b.quad([-z.hw * 0.92, 0.62, z.z + 0.005], [-z.hw * 0.15, 0.62, z.z + 0.005], [-z.hw * 0.15, 0.62 + hy * 2, z.z + 0.005], [-z.hw * 0.92, 0.62 + hy * 2, z.z + 0.005],
+      [0,0,0,0,0,0,0,0], colRear);
+    b.quad([z.hw * 0.15, 0.62, z.z + 0.005], [z.hw * 0.92, 0.62, z.z + 0.005], [z.hw * 0.92, 0.62 + hy * 2, z.z + 0.005], [z.hw * 0.15, 0.62 + hy * 2, z.z + 0.005],
+      [0,0,0,0,0,0,0,0], colRear);
+  }
 }
 
 /* ---------- car definitions ---------- */
@@ -237,7 +241,7 @@ export const CAR_TYPES = [
 export const CAR_BY_KEY = {};
 for (const t of CAR_TYPES) CAR_BY_KEY[t.key] = t;
 
-export function makeCar(key, colorOverride, seed = 1){
+export function makeCar(key, colorOverride, seed = 1, opts = {}){
   const t = CAR_BY_KEY[key];
   const r = mulberry32(seed * 7919 + 13);
   const color = colorOverride || t.colors[Math.floor(r() * t.colors.length) % t.colors.length];
@@ -258,10 +262,14 @@ export function makeCar(key, colorOverride, seed = 1){
       wheels.push({ x: t.wx, z: wz, front: wz < 0 }, { x: -t.wx, z: wz, front: wz < 0 });
     }
   }
-  for (const w of wheels) wheel(b, w.x, t.r, w.z, t.r, 0.20, 8, TYRE, HUB);
+  /* the player's car gets its own wheels so they can spin and steer; every
+     other car keeps them merged into the body for draw calls */
+  if (!opts.detailed) for (const w of wheels) wheel(b, w.x, t.r, w.z, t.r, 0.20, 8, TYRE, HUB);
 
   const lb = new Builder();
-  lights(lb, t.sections, C('#ffe9ae'), C('#e53122'));
+  lights(lb, t.sections, C('#ffe9ae'), C('#e53122'), opts.detailed ? 'front' : 'both');
+  const rb = opts.detailed ? new Builder() : null;
+  if (rb) lights(rb, t.sections, C('#ffe9ae'), C('#e53122'), 'rear');
 
   // bumpers
   const s0 = t.sections[0], sN = t.sections[t.sections.length - 1];
@@ -287,15 +295,42 @@ export function makeCar(key, colorOverride, seed = 1){
   const mesh = new THREE.Mesh(geo, bodyMat);
   mesh.castShadow = true;
   const group = new THREE.Group();
-  group.add(mesh);
-  group.add(new THREE.Mesh(lb.build(), carLightMat));
+  /* bodyGroup carries roll/pitch so the wheels stay flat on the road */
+  const bodyGroup = new THREE.Group();
+  bodyGroup.add(mesh);
+  bodyGroup.add(new THREE.Mesh(lb.build(), carLightMat));
+  let rearMat = null;
+  if (rb){
+    rearMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const rm = new THREE.Mesh(rb.build(), rearMat);
+    bodyGroup.add(rm);
+  }
+  group.add(bodyGroup);
 
   // plates (front + rear, merged into a single mesh)
   const pm = plateMats[Math.floor(r() * plateMats.length) % plateMats.length];
   const gRear = plateGeo.clone(); gRear.translate(0, 0.60, sN.z + 0.06);
   const gFront = plateGeo.clone(); gFront.rotateY(Math.PI); gFront.translate(0, 0.60, s0.z - 0.06);
-  group.add(new THREE.Mesh(mergeGeos([gFront, gRear]), pm));
+  bodyGroup.add(new THREE.Mesh(mergeGeos([gFront, gRear]), pm));
+
+  /* separate wheels for the car he drives */
+  let wheelParts = null;
+  if (opts.detailed){
+    const wb = new Builder();
+    wheel(wb, 0, 0, 0, t.r, 0.20, 8, TYRE, HUB);
+    const wheelGeo = wb.build();
+    wheelParts = [];
+    for (const w of wheels){
+      const pivot = new THREE.Group();
+      pivot.position.set(w.x, t.r, w.z);
+      const wm = new THREE.Mesh(wheelGeo, bodyMat);
+      wm.castShadow = true;
+      pivot.add(wm);
+      group.add(pivot);
+      wheelParts.push({ pivot, mesh: wm, front: w.front, r: t.r });
+    }
+  }
 
   group.traverse(o => { if (o.isMesh) o.frustumCulled = true; });
-  return { group, type: t, len: t.len, wid: t.wid, name: t.name };
+  return { group, body: bodyGroup, wheels: wheelParts, rearMat, type: t, len: t.len, wid: t.wid, name: t.name };
 }
