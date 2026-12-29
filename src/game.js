@@ -24,7 +24,13 @@ renderer.toneMappingExposure = 1.12;
 renderer.setClearColor(0xd8dbe0, 1);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x111826, 190, 720); /* night horizon colour; directional tint in step 6 */
+scene.fog = new THREE.Fog(0x111826, 130, 640);
+/* fog colour is tinted per-frame by view direction (step 6): warmer and a
+   touch brighter looking into the lit city, darker blue-black over the Nile */
+const FOG_RIVER = new THREE.Color(0x060a12);
+const FOG_CITY = new THREE.Color(0x1a140f);
+const _fogTarget = new THREE.Color();
+const _camFwd = new THREE.Vector3();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 1000);
 
 const hemi = new THREE.HemisphereLight(0xdfeaf5, 0x9a8f76, 1.05);
@@ -71,6 +77,47 @@ scene.add(fill);
   scene.environmentIntensity = 0.45;
   pmrem.dispose();
   envSrc.dispose();
+}
+
+/* ---------------- dust / haze ---------------- */
+/* 420 drifting dust motes in one Points draw call, wrapped around the
+   player so the layer is always nearby. Barely visible by design. */
+const DUST_N = 420, DUST_R = 120;
+const dustPos = new Float32Array(DUST_N * 3);
+const dustVel = new Float32Array(DUST_N * 3);
+for (let i = 0; i < DUST_N; i++){
+  dustPos[i * 3] = (Math.random() - 0.5) * 2 * DUST_R;
+  dustPos[i * 3 + 1] = 0.3 + Math.random() * 20;
+  dustPos[i * 3 + 2] = (Math.random() - 0.5) * 2 * DUST_R;
+  dustVel[i * 3] = 0.25 + Math.random() * 0.5;
+  dustVel[i * 3 + 1] = (Math.random() - 0.5) * 0.08;
+  dustVel[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  color: 0xd8c39a, size: 0.32, sizeAttenuation: true,
+  transparent: true, opacity: 0.14, depthWrite: false
+}));
+dust.frustumCulled = false;
+scene.add(dust);
+function updateDust(dt){
+  const px = player.onFoot ? player.fx : player.car.x;
+  const pz = player.onFoot ? player.fz : player.car.z;
+  const D = DUST_R * 2;
+  for (let i = 0; i < DUST_N; i++){
+    const j = i * 3;
+    dustPos[j] += dustVel[j] * dt;
+    dustPos[j + 1] += dustVel[j + 1] * dt;
+    dustPos[j + 2] += dustVel[j + 2] * dt;
+    if (dustPos[j + 1] < 0.25) dustPos[j + 1] = 20;
+    else if (dustPos[j + 1] > 21) dustPos[j + 1] = 0.3;
+    let dx = dustPos[j] - px;
+    if (dx > DUST_R || dx < -DUST_R) dustPos[j] = px + (((dx + DUST_R) % D) + D) % D - DUST_R;
+    let dz = dustPos[j + 2] - pz;
+    if (dz > DUST_R || dz < -DUST_R) dustPos[j + 2] = pz + (((dz + DUST_R) % D) + D) % D - DUST_R;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
 }
 
 /* ---------------- world ---------------- */
@@ -763,6 +810,12 @@ function frame(){
     f.g.rotation.z = Math.sin(performance.now() / 1700 + f.phase) * 0.02;
   }
   updateSun();
+  updateDust(dt);
+  /* directional fog tint: looking south into the city warms and lifts the
+     fog; looking north over the Nile it goes darker and bluer */
+  camera.getWorldDirection(_camFwd);
+  _fogTarget.lerpColors(FOG_RIVER, FOG_CITY, THREE.MathUtils.clamp(0.5 + _camFwd.z * 0.5, 0, 1));
+  scene.fog.color.lerp(_fogTarget, 1 - Math.exp(-2 * dt));
   // engine sound
   if (actx && engineGain){
     const spd = player.onFoot ? 0 : Math.abs(player.car.speed);
