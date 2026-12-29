@@ -695,7 +695,7 @@ function updatePlayerCar(dt){
   }
 
   /* indicators blink with the steering, no extra buttons on the phone */
-  if (c.indL && c.indR){
+  if (c.indL && c.indR && !c.glbModel){
     const blink = (performance.now() % 760) < 400;
     c.indL.visible = blink && c.steerAngle > 0.12;
     c.indR.visible = blink && c.steerAngle < -0.12;
@@ -1074,6 +1074,13 @@ function loadEmgrand(){
       const inst = src.clone(true);
       inst.rotation.y = Math.PI;   // nose at +z in the scan, car forward is -z
       c.glbSlot.add(inst);
+      /* hide the whole procedural body, not just its main mesh: the plates,
+         the rear light bars and the indicators are separate meshes and they
+         were still drawing as red rectangles under the model */
+      if (c.body) for (const ch of c.body.children) if (ch !== c.glbSlot) ch.visible = false;
+      if (c.indL) c.indL.visible = false;
+      if (c.indR) c.indR.visible = false;
+      c.glbModel = true;   // the scan carries its own lights, so never blink the boxes back on
       if (c.bodyMesh) c.bodyMesh.visible = false;
       if (c.wheels) for (const w of c.wheels) w.pivot.visible = false;  // the model has its own
       /* the scan carries its own Egyptian plate on both ends, so no extra mesh */
