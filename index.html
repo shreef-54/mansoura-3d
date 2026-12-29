@@ -23,20 +23,23 @@
   .card{background:var(--panel);border:1px solid var(--stroke);border-radius:14px;
     backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 
-  /* speed, like the reference: gear digit beside a big italic number */
-  #speedBox{top:calc(18px + env(safe-area-inset-top));right:10px;left:auto;display:flex;flex-direction:column;align-items:flex-end;direction:ltr;padding:8px 12px;border-radius:16px;background:linear-gradient(to left,rgba(6,10,16,.42),rgba(6,10,16,0))}
-  #speedRow{display:flex;align-items:flex-end;gap:6px;justify-content:flex-end}
-  #gearNo{font-size:22px;font-weight:800;color:#fff;line-height:.9;letter-spacing:0;opacity:.9;
+  /* speed corner, like the reference: gear, a thin divider, the big italic
+     number, and km/h to its right sitting on the same baseline */
+  #speedBox{top:calc(20px + env(safe-area-inset-top));right:14px;left:auto;display:flex;flex-direction:column;align-items:flex-end;direction:ltr}
+  #speedRow{display:flex;align-items:baseline;gap:7px;justify-content:flex-end;direction:ltr}
+  #gearNo{font-size:21px;font-weight:800;font-style:italic;color:#fff;line-height:1;opacity:.72;
     text-shadow:0 2px 10px rgba(0,0,0,.45)}
-  #speed{font-size:44px;font-weight:900;font-style:italic;line-height:.82;letter-spacing:-2px;
+  #gearDiv{width:1.5px;height:24px;background:rgba(255,255,255,.5);align-self:center}
+  #speed{font-size:44px;font-weight:900;font-style:italic;line-height:1;letter-spacing:-2px;
     font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 3px 14px rgba(0,0,0,.45)}
-  #speedUnit{font-size:11px;color:#e8eef4;opacity:.85;margin-top:1px;letter-spacing:1px;
+  #speedUnit{font-size:12px;font-style:italic;color:#fff;opacity:.9;letter-spacing:.5px;
     text-shadow:0 2px 8px rgba(0,0,0,.45)}
-  #hudBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;direction:ltr}
-  #hudBtns .rb{width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.55);
-    display:grid;place-items:center;font-size:13px;color:#fff;pointer-events:auto;
-    background:rgba(10,14,20,.18);text-shadow:0 1px 6px rgba(0,0,0,.5)}
-  #hudBtns .rb.on{background:rgba(255,255,255,.85);color:#14181f}
+  #hudBtns{display:flex;gap:7px;justify-content:flex-end;margin-top:5px;direction:ltr}
+  #hudBtns .rb{width:27px;height:27px;border-radius:50%;border:1.5px solid rgba(255,255,255,.42);
+    display:grid;place-items:center;font-size:11px;color:rgba(255,255,255,.9);pointer-events:auto;
+    background:rgba(255,255,255,.05)}
+  #hudBtns .rb.red{background:#c3352b;border-color:#e26a60;color:#fff}
+  #hudBtns .rb.on{background:rgba(255,255,255,.8);color:#14181f}
 
   /* mission */
   #objBox{top:calc(64px + env(safe-area-inset-top));left:12px;right:auto;padding:9px 12px;max-width:min(56vw,320px);display:flex;gap:10px;align-items:center}
@@ -51,12 +54,18 @@
   #wanted.on{display:block;animation:pulse 1s infinite alternate}
   @keyframes pulse{from{background:rgba(120,20,16,.55)}to{background:rgba(200,40,30,.8)}}
 
-  /* top-left controls, like the reference */
-  #topBtns{top:calc(10px + env(safe-area-inset-top));left:12px;right:auto;display:flex;gap:8px}
-  #topBtns .ib{width:34px;height:34px;border-radius:50%;background:rgba(10,14,20,.18);
-    border:1px solid rgba(255,255,255,.55);display:grid;place-items:center;font-size:14px;
-    pointer-events:auto;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.5)}
-  #topBtns .ib.on{background:rgba(255,207,77,.85);color:#14181f}
+  /* top-left row of four small round buttons, plus one separate square
+     button lower down, exactly as in the reference */
+  #topBtns{top:calc(10px + env(safe-area-inset-top));left:12px;right:auto;display:flex;gap:8px;direction:ltr}
+  #topBtns .ib{width:31px;height:31px;border-radius:50%;background:rgba(255,255,255,.05);
+    border:1.5px solid rgba(255,255,255,.42);display:grid;place-items:center;font-size:13px;
+    pointer-events:auto;color:rgba(255,255,255,.9);position:relative}
+  #topBtns .ib.on{background:rgba(255,255,255,.8);color:#14181f}
+  #topBtns .ib .badge{position:absolute;top:-3px;right:-3px;min-width:13px;height:13px;border-radius:7px;
+    background:#d43a2e;color:#fff;font-size:9px;font-weight:700;display:grid;place-items:center;padding:0 3px}
+  #btnHide2{top:calc(50px + env(safe-area-inset-top));left:12px;right:auto;width:31px;height:31px;
+    border-radius:9px;border:1.5px solid rgba(255,255,255,.42);background:rgba(255,255,255,.05);
+    display:grid;place-items:center;font-size:13px;color:rgba(255,255,255,.9);pointer-events:auto}
   #indRow{top:calc(92px + env(safe-area-inset-top));right:12px;left:auto;display:flex;gap:6px;font-size:15px;color:#4b5563}
   #indRow .on{color:#ffb020;text-shadow:0 0 8px rgba(255,176,32,.8)}
   body.noui .hud, body.noui #touch{opacity:0;pointer-events:none}
@@ -67,17 +76,18 @@
   /* touch */
   #touch{position:fixed;inset:0;z-index:6;display:none;pointer-events:none}
   #touch.on{display:block}
-  .tb{position:absolute;pointer-events:auto;background:rgba(10,14,20,.10);
-      border:1px solid rgba(255,255,255,.42);border-radius:50%;display:grid;place-items:center;
-      color:rgba(255,255,255,.92);font-size:19px;font-weight:700;letter-spacing:.5px;
-      text-shadow:0 1px 6px rgba(0,0,0,.5);transition:background .08s,transform .08s}
-  .tb.active{background:rgba(255,207,77,.85);color:#14181f;transform:scale(.96)}
-  #tLeft{width:56px;height:56px;left:18px;bottom:calc(30px + env(safe-area-inset-bottom))}
-  #tRight{width:56px;height:56px;left:84px;bottom:calc(30px + env(safe-area-inset-bottom))}
-  #tGas{width:64px;height:64px;right:18px;bottom:calc(96px + env(safe-area-inset-bottom));font-size:12px}
-  #tBrake{width:54px;height:54px;right:26px;bottom:calc(28px + env(safe-area-inset-bottom));font-size:11px}
-  #tHorn{width:50px;height:50px;left:84px;bottom:calc(96px + env(safe-area-inset-bottom));font-size:11px}
-  #tHand{width:50px;height:50px;left:18px;bottom:calc(96px + env(safe-area-inset-bottom));font-size:11px}
+  /* movement pads: two tall outlined pills on each side, no words. Left pair
+     steers, right pair is throttle and brake/reverse. */
+  #padsL,#padsR{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:2.2vw;z-index:6;direction:ltr}
+  #padsL{left:2.6vw}
+  #padsR{right:2.6vw}
+  .tb{width:6.8vw;height:38vh;min-width:56px;max-width:104px;min-height:120px;
+      pointer-events:auto;background:rgba(255,255,255,.045);
+      border:1.5px solid rgba(255,255,255,.30);border-radius:16px;display:grid;place-items:center;
+      color:rgba(255,255,255,.85);font-size:17px;line-height:1;
+      transition:background .08s,border-color .08s}
+  .tb.active{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.8)}
+  #tEnter,#tHorn,#tHand{display:none}
   @media (pointer: coarse){
     #mapWrap{bottom:auto;inset-inline-end:auto;left:50%;transform:translateX(-50%);top:calc(94px + env(safe-area-inset-top))}
     #map{width:88px;height:88px}
@@ -114,14 +124,15 @@
 <canvas id="c"></canvas>
 
 <div id="topBtns" class="hud">
-  <div class="ib" id="btnPause">II</div>
   <div class="ib" id="btnMute">♪</div>
+  <div class="ib" id="btnPause">II</div>
   <div class="ib" id="btnCam">▣</div>
+  <div class="ib" id="btnHorn2">◉<span class="badge">3</span></div>
 </div>
+<div id="btnHide2" class="hud">◑</div>
 <div id="speedBox" class="hud">
-  <div id="speedRow"><div id="gearNo">1</div><div id="speed">0</div></div>
-  <div id="speedUnit">km/h</div>
-  <div id="hudBtns"><span class="rb" id="btnHorn2">◉</span><span class="rb" id="btnCam2">▣</span><span class="rb" id="btnHide2">◑</span></div>
+  <div id="speedRow"><span id="gearNo">1</span><span id="gearDiv"></span><span id="speed">0</span><span id="speedUnit">km/h</span></div>
+  <div id="hudBtns"><span class="rb" id="btnCam2">▣</span><span class="rb red" id="btnHand2">✋</span><span class="rb" id="btnReset">↺</span></div>
 </div>
 
 <div id="objBox" class="hud card" style="display:none">
@@ -137,13 +148,11 @@
 <div id="mapWrap" class="hud card" style="display:none"><canvas id="map" width="236" height="236"></canvas></div>
 
 <div id="touch">
-  <div class="tb" id="tLeft">◀</div>
-  <div class="tb" id="tRight">▶</div>
-  <div class="tb" id="tGas">بنزين</div>
-  <div class="tb" id="tBrake">رجوع</div>
-  <div class="tb" id="tEnter" style="display:none">اركب</div>
-  <div class="tb" id="tHorn">كلاكس</div>
-  <div class="tb" id="tHand">هاند</div>
+  <div id="padsL"><div class="tb" id="tLeft">◀</div><div class="tb" id="tRight">▶</div></div>
+  <div id="padsR"><div class="tb" id="tBrake">▼</div><div class="tb" id="tGas">▲</div></div>
+  <div class="tb" id="tEnter">E</div>
+  <div class="tb" id="tHorn">◉</div>
+  <div class="tb" id="tHand">✋</div>
 </div>
 
 <div id="start">

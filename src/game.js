@@ -424,11 +424,13 @@ bindTouch('tBrake', 'brake');
 bindTouch('tLeft', 'left');
 bindTouch('tRight', 'right');
 bindTouch('tHand', 'hand');
+bindTouch('btnHand2', 'hand');
 $('btnPause').addEventListener('click', (e) => { e.preventDefault(); camMode = 0; toast('وقفة'); });
 $('btnCam').addEventListener('click', (e) => { e.preventDefault(); camMode = (camMode + 1) % 3; });
 $('btnMute').addEventListener('click', (e) => { e.preventDefault(); muted = !muted; $('btnMute').classList.toggle('on', muted); });
 $('btnHorn2').addEventListener('click', (e) => { e.preventDefault(); horn(); });
 $('btnCam2').addEventListener('click', (e) => { e.preventDefault(); camMode = (camMode + 1) % 3; });
+$('btnReset').addEventListener('click', (e) => { e.preventDefault(); resetToRoad(); });
 $('btnHide2').addEventListener('click', (e) => { e.preventDefault(); document.body.classList.toggle('noui'); $('btnHide2').classList.toggle('on', document.body.classList.contains('noui')); });
 if ($('haz')) $('haz').addEventListener('click', (e) => { e.preventDefault(); input.hazard = !input.hazard; $('haz').classList.toggle('on', input.hazard); });
 $('tEnter').addEventListener('click', (e) => { e.preventDefault(); toggleVehicle(); });
@@ -1075,9 +1077,12 @@ function loadEmgrand(){
     /* The scan ships one material with no base colour texture at all: just a
        metalness/roughness map, which renders as dull dark metal. Give it a dark
        car paint and a gloss instead, and it reads as a painted body. */
+    /* matte it down: the scan's own surface is wavy, so a glossy paint
+       reflects that wobble as pale smears across the boot and roof. A rougher,
+       less metallic paint spreads the highlight instead of showing the dents. */
     const paint = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0.048, 0.052, 0.060),
-      metalness: 0.15, roughness: 0.50, envMapIntensity: 0.30
+      color: new THREE.Color(0.052, 0.056, 0.063),
+      metalness: 0.05, roughness: 0.62, envMapIntensity: 0.16
     });
     src.traverse(o => { if (o.isMesh) o.material = paint; });
     /* tail lights: a tapered lens that follows the boot and wraps the quarter,
