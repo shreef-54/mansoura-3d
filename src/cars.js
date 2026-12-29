@@ -1,0 +1,261 @@
+import * as THREE from 'three';
+import { Builder, C } from './build.js';
+import { plateTexture, mulberry32 } from './tex.js';
+
+const GLASS = C('#161d26');
+const DARK  = C('#15181c');
+const CHROME = C('#9aa2a8');
+const TYRE = C('#14161a');
+const HUB = C('#8d949a');
+
+/* ---------- shared materials ---------- */
+export const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const plateMats = [];
+for (let i = 0; i < 12; i++) plateMats.push(new THREE.MeshLambertMaterial({ map: plateTexture(900 + i * 37) }));
+const plateGeo = new THREE.PlaneGeometry(0.56, 0.14);
+
+/* ---------- helpers ---------- */
+function wheel(b, cx, cy, cz, r, w, sides, tyreCol, hubCol){
+  const hw = w / 2;
+  for (let i = 0; i < sides; i++){
+    const a0 = i / sides * Math.PI * 2, a1 = (i + 1) / sides * Math.PI * 2;
+    const y0 = cy + Math.cos(a0) * r, z0 = cz + Math.sin(a0) * r;
+    const y1 = cy + Math.cos(a1) * r, z1 = cz + Math.sin(a1) * r;
+    b.quad([cx - hw, y0, z0], [cx - hw, y1, z1], [cx + hw, y1, z1], [cx + hw, y0, z0],
+      [0, 0, 0, 0, 0, 0, 0, 0], tyreCol);
+    // caps
+    b.tri([cx - hw, cy, cz], [cx - hw, y0, z0], [cx - hw, y1, z1], [0, 0, 0, 0, 0, 0], hubCol);
+    b.tri([cx + hw, cy, cz], [cx + hw, y1, z1], [cx + hw, y0, z0], [0, 0, 0, 0, 0, 0], hubCol);
+  }
+}
+
+function hull(b, sections, glassSegs, col, glassCol){
+  const n = sections.length;
+  for (let i = 0; i < n - 1; i++){
+    const s0 = sections[i], s1 = sections[i + 1];
+    const isGlass = glassSegs.includes(i);
+    const topCol = isGlass ? glassCol : col;
+    // right side (+X)
+    b.quad([s0.hw, s0.yb, s0.z], [s0.hw, s0.yt, s0.z], [s1.hw, s1.yt, s1.z], [s1.hw, s1.yb, s1.z],
+      [0, 0, 0, 0, 0, 0, 0, 0], col);
+    // left side (-X)
+    b.quad([-s0.hw, s0.yb, s0.z], [-s1.hw, s1.yb, s1.z], [-s1.hw, s1.yt, s1.z], [-s0.hw, s0.yt, s0.z],
+      [0, 0, 0, 0, 0, 0, 0, 0], col);
+    // top (glass segments are inset so the pillars stay body-coloured)
+    if (isGlass){
+      const w0 = s0.hw * 0.84, w1 = s1.hw * 0.84;
+      b.quad([w0, s0.yt, s0.z], [-w0, s0.yt, s0.z], [-w1, s1.yt, s1.z], [w1, s1.yt, s1.z],
+        [0, 0, 0, 0, 0, 0, 0, 0], glassCol);
+      b.quad([s0.hw, s0.yt, s0.z], [w0, s0.yt, s0.z], [w1, s1.yt, s1.z], [s1.hw, s1.yt, s1.z],
+        [0, 0, 0, 0, 0, 0, 0, 0], col);
+      b.quad([-w0, s0.yt, s0.z], [-s0.hw, s0.yt, s0.z], [-s1.hw, s1.yt, s1.z], [-w1, s1.yt, s1.z],
+        [0, 0, 0, 0, 0, 0, 0, 0], col);
+    } else {
+      b.quad([s0.hw, s0.yt, s0.z], [-s0.hw, s0.yt, s0.z], [-s1.hw, s1.yt, s1.z], [s1.hw, s1.yt, s1.z],
+        [0, 0, 0, 0, 0, 0, 0, 0], topCol);
+    }
+    // bottom
+    b.quad([s0.hw, s0.yb, s0.z], [s1.hw, s1.yb, s1.z], [-s1.hw, s1.yb, s1.z], [-s0.hw, s0.yb, s0.z],
+      [0, 0, 0, 0, 0, 0, 0, 0], DARK);
+  }
+  const a = sections[0], z = sections[n - 1];
+  // front cap
+  b.quad([a.hw, a.yb, a.z], [-a.hw, a.yb, a.z], [-a.hw, a.yt, a.z], [a.hw, a.yt, a.z],
+    [0, 0, 0, 0, 0, 0, 0, 0], col);
+  // rear cap
+  b.quad([-z.hw, z.yb, z.z], [z.hw, z.yb, z.z], [z.hw, z.yt, z.z], [-z.hw, z.yt, z.z],
+    [0, 0, 0, 0, 0, 0, 0, 0], col);
+}
+
+function sideGlass(b, x, z0, z1, y0, y1, col, inward){
+  const s = inward ? -1 : 1;
+  const X = x * s;
+  if (s > 0) b.quad([X, y0, z0], [X, y1, z0], [X, y1, z1], [X, y0, z1], [0,0,0,0,0,0,0,0], col);
+  else       b.quad([X, y0, z0], [X, y0, z1], [X, y1, z1], [X, y1, z0], [0,0,0,0,0,0,0,0], col);
+}
+
+function lights(b, sections, colFront, colRear){
+  const a = sections[0], z = sections[sections.length - 1];
+  const hy = 0.10;
+  // headlights
+  b.quad([a.hw * 0.92, 0.62, a.z - 0.005], [a.hw * 0.15, 0.62, a.z - 0.005], [a.hw * 0.15, 0.62 + hy * 2, a.z - 0.005], [a.hw * 0.92, 0.62 + hy * 2, a.z - 0.005],
+    [0,0,0,0,0,0,0,0], colFront);
+  b.quad([-a.hw * 0.15, 0.62, a.z - 0.005], [-a.hw * 0.92, 0.62, a.z - 0.005], [-a.hw * 0.92, 0.62 + hy * 2, a.z - 0.005], [-a.hw * 0.15, 0.62 + hy * 2, a.z - 0.005],
+    [0,0,0,0,0,0,0,0], colFront);
+  // taillights
+  b.quad([-z.hw * 0.92, 0.62, z.z + 0.005], [-z.hw * 0.15, 0.62, z.z + 0.005], [-z.hw * 0.15, 0.62 + hy * 2, z.z + 0.005], [-z.hw * 0.92, 0.62 + hy * 2, z.z + 0.005],
+    [0,0,0,0,0,0,0,0], colRear);
+  b.quad([z.hw * 0.15, 0.62, z.z + 0.005], [z.hw * 0.92, 0.62, z.z + 0.005], [z.hw * 0.92, 0.62 + hy * 2, z.z + 0.005], [z.hw * 0.15, 0.62 + hy * 2, z.z + 0.005],
+    [0,0,0,0,0,0,0,0], colRear);
+}
+
+/* ---------- car definitions ---------- */
+export const CAR_TYPES = [
+  {
+    key: 'verna', name: 'فيرنا', len: 4.35, wid: 1.76, r: 0.32, wx: 0.91, wz: [-1.35, 1.35],
+    colors: ['#dfe3e6', '#c8ced2', '#9aa7b2', '#2f4a6b'],
+    sections: [
+      { z: -2.15, hw: 0.70, yb: 0.46, yt: 0.76 },
+      { z: -1.90, hw: 0.86, yb: 0.34, yt: 0.88 },
+      { z: -0.85, hw: 0.88, yb: 0.32, yt: 0.95 },
+      { z: -0.35, hw: 0.80, yb: 0.32, yt: 1.42 },
+      { z: 0.85, hw: 0.80, yb: 0.32, yt: 1.44 },
+      { z: 1.45, hw: 0.86, yb: 0.32, yt: 0.98 },
+      { z: 2.05, hw: 0.84, yb: 0.34, yt: 0.92 },
+      { z: 2.20, hw: 0.70, yb: 0.44, yt: 0.84 }
+    ],
+    glass: [2, 4], sideGlass: [-0.45, 1.30, 0.99, 1.36]
+  },
+  {
+    key: 'emgrand', name: 'جيلي إمجراند ٧', len: 4.62, wid: 1.80, r: 0.33, wx: 0.93, wz: [-1.42, 1.42],
+    colors: ['#2b2f35', '#e8e9ea', '#7d8890', '#3a4a5a'],
+    sections: [
+      { z: -2.30, hw: 0.72, yb: 0.44, yt: 0.78 },
+      { z: -2.02, hw: 0.88, yb: 0.34, yt: 0.90 },
+      { z: -0.90, hw: 0.90, yb: 0.32, yt: 0.97 },
+      { z: -0.40, hw: 0.82, yb: 0.32, yt: 1.45 },
+      { z: 0.92, hw: 0.82, yb: 0.32, yt: 1.47 },
+      { z: 1.52, hw: 0.88, yb: 0.32, yt: 1.00 },
+      { z: 2.18, hw: 0.86, yb: 0.34, yt: 0.94 },
+      { z: 2.32, hw: 0.72, yb: 0.42, yt: 0.86 }
+    ],
+    glass: [2, 4], sideGlass: [-0.50, 1.38, 1.01, 1.39]
+  },
+  {
+    key: 'lada', name: 'لادا', len: 4.15, wid: 1.62, r: 0.31, wx: 0.85, wz: [-1.30, 1.28],
+    colors: ['#eae7de', '#d9d4c6', '#8fa3b0', '#b03a2e'],
+    sections: [
+      { z: -2.05, hw: 0.66, yb: 0.44, yt: 0.78 },
+      { z: -1.85, hw: 0.80, yb: 0.34, yt: 0.86 },
+      { z: -0.72, hw: 0.82, yb: 0.32, yt: 0.92 },
+      { z: -0.30, hw: 0.76, yb: 0.32, yt: 1.38 },
+      { z: 0.72, hw: 0.76, yb: 0.32, yt: 1.40 },
+      { z: 1.20, hw: 0.80, yb: 0.32, yt: 0.94 },
+      { z: 1.95, hw: 0.78, yb: 0.34, yt: 0.88 },
+      { z: 2.10, hw: 0.64, yb: 0.42, yt: 0.80 }
+    ],
+    glass: [2, 4], sideGlass: [-0.40, 1.10, 0.96, 1.32], chromeGrille: true
+  },
+  {
+    key: 'peugeot', name: 'بيجو ٥٠٤', len: 4.48, wid: 1.70, r: 0.32, wx: 0.89, wz: [-1.38, 1.36],
+    colors: ['#d8cfae', '#e9e6da', '#a8b2ae', '#6d7b84'],
+    sections: [
+      { z: -2.24, hw: 0.70, yb: 0.44, yt: 0.80 },
+      { z: -1.98, hw: 0.84, yb: 0.34, yt: 0.90 },
+      { z: -0.80, hw: 0.86, yb: 0.32, yt: 0.96 },
+      { z: -0.32, hw: 0.79, yb: 0.32, yt: 1.40 },
+      { z: 0.80, hw: 0.79, yb: 0.32, yt: 1.42 },
+      { z: 1.34, hw: 0.84, yb: 0.32, yt: 0.98 },
+      { z: 2.06, hw: 0.82, yb: 0.34, yt: 0.92 },
+      { z: 2.24, hw: 0.68, yb: 0.42, yt: 0.84 }
+    ],
+    glass: [2, 4], sideGlass: [-0.42, 1.18, 0.99, 1.34]
+  },
+  {
+    key: 'microbus', name: 'ميكروباص', len: 4.95, wid: 1.92, r: 0.34, wx: 0.99, wz: [-1.62, 1.55],
+    colors: ['#eef1f4', '#dfe6ec', '#c8d4dd'],
+    sections: [
+      { z: -2.45, hw: 0.80, yb: 0.40, yt: 0.98 },
+      { z: -2.18, hw: 0.94, yb: 0.32, yt: 1.34 },
+      { z: -1.78, hw: 0.96, yb: 0.30, yt: 2.00 },
+      { z: 1.90, hw: 0.96, yb: 0.30, yt: 2.05 },
+      { z: 2.28, hw: 0.92, yb: 0.34, yt: 1.98 },
+      { z: 2.45, hw: 0.82, yb: 0.42, yt: 1.86 }
+    ],
+    glass: [1], sideGlass: [-1.60, 1.80, 1.26, 1.86], stripe: C('#1f4f8a')
+  },
+  {
+    key: 'toktok', name: 'توك توك', len: 2.35, wid: 1.10, r: 0.26, wx: 0.57, wz: [0.85],
+    colors: ['#c0392b', '#1f6b4a', '#2b4b8f', '#d4a017'],
+    sections: [
+      { z: -1.15, hw: 0.38, yb: 0.30, yt: 0.92 },
+      { z: -0.92, hw: 0.50, yb: 0.28, yt: 1.52 },
+      { z: 0.55, hw: 0.52, yb: 0.28, yt: 1.58 },
+      { z: 0.95, hw: 0.48, yb: 0.30, yt: 1.44 },
+      { z: 1.15, hw: 0.40, yb: 0.34, yt: 1.28 }
+    ],
+    glass: [0], sideGlass: [-0.80, 0.45, 0.95, 1.42], toktok: true
+  },
+  {
+    key: 'police', name: 'شرطة', len: 4.55, wid: 1.78, r: 0.33, wx: 0.91, wz: [-1.40, 1.40],
+    colors: ['#f0f2f4'],
+    sections: [
+      { z: -2.26, hw: 0.70, yb: 0.44, yt: 0.80 },
+      { z: -2.00, hw: 0.86, yb: 0.34, yt: 0.92 },
+      { z: -0.88, hw: 0.88, yb: 0.32, yt: 0.98 },
+      { z: -0.38, hw: 0.81, yb: 0.32, yt: 1.44 },
+      { z: 0.88, hw: 0.81, yb: 0.32, yt: 1.46 },
+      { z: 1.46, hw: 0.86, yb: 0.32, yt: 0.99 },
+      { z: 2.14, hw: 0.84, yb: 0.34, yt: 0.93 },
+      { z: 2.28, hw: 0.70, yb: 0.42, yt: 0.84 }
+    ],
+    glass: [2, 4], sideGlass: [-0.46, 1.34, 1.00, 1.38], police: true
+  }
+];
+
+export const CAR_BY_KEY = {};
+for (const t of CAR_TYPES) CAR_BY_KEY[t.key] = t;
+
+export function makeCar(key, colorOverride, seed = 1){
+  const t = CAR_BY_KEY[key];
+  const r = mulberry32(seed * 7919 + 13);
+  const color = colorOverride || t.colors[Math.floor(r() * t.colors.length) % t.colors.length];
+  const col = C(color);
+  const b = new Builder();
+  const glassCol = GLASS;
+
+  hull(b, t.sections, t.glass, col, glassCol);
+  const sg = t.sideGlass;
+  if (sg) { sideGlass(b, t.sections[3].hw + 0.006, sg[0], sg[1], sg[2], sg[3], glassCol, false); sideGlass(b, t.sections[3].hw + 0.006, sg[0], sg[1], sg[2], sg[3], glassCol, true); }
+
+  // wheels
+  const wheels = [];
+  for (const wz of t.wz){
+    if (t.toktok && t.wz.length === 1){
+      wheels.push({ x: 0, z: wz, front: true });
+    } else {
+      wheels.push({ x: t.wx, z: wz, front: wz < 0 }, { x: -t.wx, z: wz, front: wz < 0 });
+    }
+  }
+  for (const w of wheels) wheel(b, w.x, t.r, w.z, t.r, 0.20, 8, TYRE, HUB);
+
+  lights(b, t.sections, C('#fff4cf'), C('#b3261e'));
+
+  // bumpers
+  const s0 = t.sections[0], sN = t.sections[t.sections.length - 1];
+  b.box(0, 0.50, s0.z - 0.02, s0.hw * 1.9, 0.16, 0.10, DARK);
+  b.box(0, 0.50, sN.z + 0.02, sN.hw * 1.9, 0.16, 0.10, DARK);
+
+  if (t.stripe){
+    b.box(0, 1.02, 0, t.sections[2].hw * 2 + 0.02, 0.14, 3.6, t.stripe, { noTop: true });
+  }
+  if (t.chromeGrille){
+    b.box(0, 0.66, s0.z - 0.015, s0.hw * 1.5, 0.20, 0.04, CHROME);
+  }
+  if (t.police){
+    b.box(0, 1.50, 0.0, 0.9, 0.14, 0.30, C('#1f4f8a'));
+  }
+  if (t.toktok){
+    // canvas roof + rear bench
+    b.box(0, 1.60, 0.05, 1.02, 0.10, 1.5, C('#2b2b2b'));
+    b.box(0, 0.85, 0.72, 0.9, 0.35, 0.35, C('#333'));
+  }
+
+  const geo = b.build();
+  const mesh = new THREE.Mesh(geo, bodyMat);
+  const group = new THREE.Group();
+  group.add(mesh);
+
+  // plates (front + rear)
+  const pm = plateMats[Math.floor(r() * plateMats.length) % plateMats.length];
+  const rear = new THREE.Mesh(plateGeo, pm);
+  rear.position.set(0, 0.60, sN.z + 0.06);
+  group.add(rear);
+  const front = new THREE.Mesh(plateGeo, pm);
+  front.position.set(0, 0.60, s0.z - 0.06);
+  front.rotation.y = Math.PI;
+  group.add(front);
+
+  group.traverse(o => { if (o.isMesh) o.frustumCulled = true; });
+  return { group, type: t, len: t.len, wid: t.wid, name: t.name };
+}
