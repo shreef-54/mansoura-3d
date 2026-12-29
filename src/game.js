@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, ROADS, HALF, CORNICHE_Z, CITY } from './world.js';
 import { makeCar, CAR_TYPES } from './cars.js';
+import { skyTexture } from './tex.js';
 
 const $ = (id) => document.getElementById(id);
 const errBox = $('err');
@@ -34,6 +35,21 @@ scene.add(sun);
 const fill = new THREE.DirectionalLight(0xcfe0ee, 0.35);
 fill.position.set(120, 80, -140);
 scene.add(fill);
+
+/* ---------------- environment lighting ---------------- */
+/* One PMREM capture from the sky at startup feeds image-based lighting and
+   reflections on every standard material (car clearcoat, shopfront glass,
+   the wet road). The road's reflection comes from this same environment —
+   no second CubeCamera capture is rendered. */
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envSrc = skyTexture();
+  envSrc.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = pmrem.fromEquirectangular(envSrc).texture;
+  scene.environmentIntensity = 0.45;
+  pmrem.dispose();
+  envSrc.dispose();
+}
 
 /* ---------------- world ---------------- */
 const world = buildWorld(scene);
