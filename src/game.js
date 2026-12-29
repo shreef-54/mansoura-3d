@@ -14,8 +14,12 @@ window.addEventListener('unhandledrejection', (e) => fail('خطأ: ' + (e.reason
 /* ---------------- renderer ---------------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+/* ACES filmic tone mapping: rolls off highlights so lit signs and the wet-road
+   sheen can bloom toward white without clipping to milk. Exposure is tuned
+   for the night scene (step 8). */
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
 renderer.setClearColor(0xd8dbe0, 1);
 
 const scene = new THREE.Scene();
@@ -412,8 +416,11 @@ const clock = new THREE.Clock();
 let frames = 0, fpsT = 0, fps = 60;
 let started = false;
 
+const MAX_H = 720; /* internal render height cap; the browser upscales to the CSS size */
 function resize(){
   const w = window.innerWidth, h = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  renderer.setPixelRatio(Math.min(dpr, MAX_H / Math.max(1, h)));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -721,6 +728,7 @@ beginBtn.addEventListener('click', () => {
 
 /* debug hook for automated checks */
 window.__G = {
+  renderer, scene, camera,
   get fps(){ return fps; },
   get player(){ return player; },
   get cars(){ return cars; },
