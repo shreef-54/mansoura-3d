@@ -24,7 +24,7 @@ renderer.toneMappingExposure = 1.12;
 renderer.setClearColor(0xd8dbe0, 1);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xdde3ea, 190, 720);
+scene.fog = new THREE.Fog(0x111826, 190, 720); /* night horizon colour; directional tint in step 6 */
 const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 1000);
 
 const hemi = new THREE.HemisphereLight(0xdfeaf5, 0x9a8f76, 1.05);

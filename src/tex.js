@@ -26,16 +26,94 @@ function mkTex(canvas, rx = 1, ry = 1){
 }
 const AR_FONT = '"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif';
 
-/* ---------- sky ---------- */
+/* ---------- sky ----------
+   Night sky painted for the sphere (and reused as the PMREM environment):
+   canvas middle = horizon. Dark blue-black zenith, warm city glow hugging
+   the horizon, seeded stars fading toward the horizon, one moon. */
 export function skyTexture(){
-  const c = cv(64, 256), x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0.00, '#4b8fd4');
-  g.addColorStop(0.42, '#9cc4e4');
-  g.addColorStop(0.62, '#d9e6ee');
-  g.addColorStop(0.78, '#e8e3d6');
-  g.addColorStop(1.00, '#d8d2c4');
-  x.fillStyle = g; x.fillRect(0, 0, 64, 256);
+  const W = 1024, H = 512;
+  const c = cv(W, H), x = c.getContext('2d');
+  const r = mulberry32(99);
+
+  // base gradient: zenith (top) -> horizon (middle) -> nadir (bottom)
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.00, '#020409');
+  g.addColorStop(0.30, '#060c19');
+  g.addColorStop(0.42, '#0b1526');
+  g.addColorStop(0.48, '#16243a');
+  g.addColorStop(0.52, '#241c14');
+  g.addColorStop(0.57, '#141210');
+  g.addColorStop(0.66, '#0a0c10');
+  g.addColorStop(1.00, '#040508');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  // warm city glow band around the horizon
+  const glow = x.createLinearGradient(0, H * 0.42, 0, H * 0.60);
+  glow.addColorStop(0.00, 'rgba(255,166,88,0)');
+  glow.addColorStop(0.46, 'rgba(214,144,74,.30)');
+  glow.addColorStop(0.55, 'rgba(190,124,60,.20)');
+  glow.addColorStop(0.75, 'rgba(150,98,48,.08)');
+  glow.addColorStop(1.00, 'rgba(120,80,40,0)');
+  x.fillStyle = glow; x.fillRect(0, H * 0.42, W, H * 0.18);
+
+  // stronger glow pockets over the denser city sectors (drawn wrapped)
+  for (const [bx, bs] of [[140, 0.50], [400, 0.80], [660, 0.42], [905, 0.68]]){
+    for (const off of [-W, 0, W]){
+      const rg = x.createRadialGradient(bx + off, H * 0.52, 4, bx + off, H * 0.52, 190);
+      rg.addColorStop(0, `rgba(232,158,78,${0.30 * bs})`);
+      rg.addColorStop(1, 'rgba(232,158,78,0)');
+      x.save();
+      x.translate(bx + off, H * 0.52); x.scale(1, 0.22); x.translate(-(bx + off), -H * 0.52);
+      x.fillStyle = rg; x.fillRect(bx + off - 190, H * 0.52 - 190, 380, 380);
+      x.restore();
+    }
+  }
+
+  // faint milky-way smudge, high up
+  for (const [mx, my, mr] of [[300, 90, 150], [430, 130, 120], [180, 60, 110]]){
+    const mg = x.createRadialGradient(mx, my, 2, mx, my, mr);
+    mg.addColorStop(0, 'rgba(180,200,235,.055)');
+    mg.addColorStop(1, 'rgba(180,200,235,0)');
+    x.fillStyle = mg; x.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  }
+
+  // stars: dense and bright near the zenith, fading out at the horizon
+  for (let i = 0; i < 950; i++){
+    const sx = r() * W;
+    const sy = Math.pow(r(), 1.4) * H * 0.52;
+    const fade = Math.max(0, 1 - sy / (H * 0.52));
+    const bright = (0.25 + r() * 0.75) * (0.30 + 0.70 * fade);
+    if (bright < 0.05) continue;
+    const warmStar = r() > 0.88;
+    const blueStar = !warmStar && r() > 0.62;
+    x.fillStyle = warmStar ? `rgba(255,233,196,${bright})` : (blueStar ? `rgba(207,224,255,${bright})` : `rgba(255,255,255,${bright})`);
+    const s = r() > 0.94 ? 2.2 : 1.3;
+    for (const off of [-W, 0, W]){
+      if (off !== 0 && sx > 8 && sx < W - 8) continue;
+      x.beginPath(); x.arc(sx + off, sy, s / 2, 0, 7); x.fill();
+    }
+  }
+
+  // moon (drawn wrapped): halo, disc, faint maria
+  const mx = 740, my = 178;
+  for (const off of [0]){
+    const halo = x.createRadialGradient(mx + off, my, 6, mx + off, my, 95);
+    halo.addColorStop(0, 'rgba(190,214,244,.22)');
+    halo.addColorStop(1, 'rgba(190,214,244,0)');
+    x.fillStyle = halo; x.fillRect(mx + off - 95, my - 95, 190, 190);
+    x.fillStyle = '#e9eff6';
+    x.beginPath(); x.arc(mx + off, my, 15, 0, 7); x.fill();
+    x.fillStyle = 'rgba(150,168,190,.28)';
+    for (const [cx2, cy2, cr] of [[-5, -3, 4], [4, 5, 3], [6, -6, 2.4], [-2, 7, 2]]){
+      x.beginPath(); x.arc(mx + off + cx2, my + cy2, cr, 0, 7); x.fill();
+    }
+    const shade = x.createLinearGradient(mx + off - 15, my, mx + off + 15, my);
+    shade.addColorStop(0, 'rgba(120,140,170,.20)');
+    shade.addColorStop(0.5, 'rgba(120,140,170,0)');
+    shade.addColorStop(1, 'rgba(120,140,170,.12)');
+    x.fillStyle = shade;
+    x.beginPath(); x.arc(mx + off, my, 15, 0, 7); x.fill();
+  }
   return mkTex(c, 1, 1);
 }
 
