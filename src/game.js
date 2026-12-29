@@ -555,11 +555,11 @@ resize();
    steering geometry, and a body that leans into corners and dives under
    braking. Same one-hand touch controls. */
 const CARP = {
-  maxFwd: 33, maxRev: -9,
-  engine: 9.4, brakeDecel: 21, reverse: 6.5,
-  rollResist: 0.35, engineBrake: 1.7, airDrag: 0.0009,
-  gripMax: 9.6, gripStiff: 9.5, handGrip: 2.3,
-  wheelbase: 2.6, maxSteer: 0.58
+  maxFwd: 51.5, maxRev: -9,          // 185 km/h top, not the old 119
+  engine: 3.0, brakeDecel: 9.5, reverse: 6.5,   // 1.6 sedan: ~11 s to 100, ~40 m to stop
+  rollResist: 0.15, engineBrake: 1.7, airDrag: 0.0002,
+  gripMax: 9.6, gripStiff: 9.5, handGrip: 2.3,  // ~1 g of lateral grip
+  wheelbase: 2.6, maxSteer: 0.61                 // 35 degrees at a crawl
 };
 
 function updatePlayerCar(dt){
@@ -578,14 +578,18 @@ function updatePlayerCar(dt){
 
   /* steering lock shrinks with speed; it unwinds faster than it winds on */
   const steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-  const lock = CARP.maxSteer * (1 - 0.60 * Math.min(1, spd / 34));
+  const lock = CARP.maxSteer * (1 - 0.86 * Math.min(1, spd / CARP.maxFwd));
   c.steerAngle += (steerIn * lock - c.steerAngle) * (1 - Math.exp(-dt * (steerIn ? 6.5 : 11)));
 
   /* longitudinal */
   let aLong = 0;
   if (input.gas){
-    if (vLong > -0.4) aLong += CARP.engine * (1 - 0.72 * Math.min(1, vLong / CARP.maxFwd));
-    else aLong += 9;
+    /* a torque curve that fades towards the top speed instead of the old
+       flat arcade shove: full pull low down, nothing left at 185 */
+    if (vLong > -0.4){
+      const r = Math.min(1.15, Math.max(0, vLong / CARP.maxFwd));
+      aLong += CARP.engine * (1 - r * r * 0.72);   // fades towards 185, not to zero
+    } else aLong += 9;
   }
   if (input.brake){
     if (vLong > 0.6) aLong -= CARP.brakeDecel;
@@ -610,7 +614,12 @@ function updatePlayerCar(dt){
 
   /* yaw from the steering geometry, rate-limited so the car has weight */
   const wantYaw = (vLong / CARP.wheelbase) * Math.tan(c.steerAngle);
-  let dYaw = wantYaw - c.yawRate;
+  /* the tyres cannot hold more than gripMax of lateral acceleration, so the
+     car cannot rotate faster than that allows: this is what stops the old
+     arcade pivot on the spot */
+  const yawGrip = (input.hand ? CARP.handGrip * 1.6 : CARP.gripMax) / Math.max(4, Math.abs(vLong));
+  const wantCapped = Math.max(-yawGrip, Math.min(yawGrip, wantYaw));
+  let dYaw = wantCapped - c.yawRate;
   const yawMax = (input.hand ? 8.5 : 6.2) * dt;
   if (dYaw > yawMax) dYaw = yawMax;
   if (dYaw < -yawMax) dYaw = -yawMax;
@@ -636,6 +645,7 @@ function updatePlayerCar(dt){
     c.z = nz; c.vx *= 0.55; c.vz *= 0.92;
   } else {
     c.vx *= -0.22; c.vz *= -0.22;
+    camKnock = CHASE.knock;
   }
   if (c.x < bounds.x0){ c.x = bounds.x0; c.vx *= -0.3; }
   if (c.x > bounds.x1){ c.x = bounds.x1; c.vx *= -0.3; }
@@ -782,7 +792,52 @@ function updatePeds(dt){
   for (const im of pedMeshes) im.instanceMatrix.needsUpdate = true;
 }
 
+/* Chase camera built to the reference numbers: the yaw is locked rigidly to
+   the car - no lag, no wobble, no lean - and only the distance is damped, in
+   the car's own frame, so the car stays pinned near the middle of the frame
+   all the way through a corner. */
+const CHASE = {
+  back: 6.0, up: 2.9, look: 10, lookY: 1.1,
+  damp: 0.06,                                  // seconds, distance only
+  fovBase: 40, fovGain: 6, fovRef: 200 / 3.6,  // +6 degrees by 200 km/h
+  shakeRest: 0.02, shakeTop: 0.13, shakeRef: 180 / 3.6, knock: 0.3
+};
+const DEG = Math.PI / 180;
+let camBack = CHASE.back, camUp = CHASE.up, camKnock = 0, shakeT = 0;
+
+function updateChase(dt){
+  const c = player.car;
+  if (!c) return;
+  const yaw = c.yaw, spd = Math.abs(c.speed);
+  /* damped distance, not damped position: a lagging position in world space
+     is what makes a chase camera wobble and slide off the car */
+  const wantBack = CHASE.back + Math.min(0.7, spd * 0.014);
+  const k = 1 - Math.exp(-dt / CHASE.damp);
+  camBack += (wantBack - camBack) * k;
+  camUp += (CHASE.up * (camBack / CHASE.back) - camUp) * k;   // keeps the framing as it pulls back
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  let back = camBack;
+  for (let i = 0; i < 6; i++){
+    const tx = c.x - fx * back, tz = c.z - fz * back;
+    if (!hit(tx, tz, 0.5)) break;
+    back *= 0.78;
+    if (back < 1.6){ back = 1.6; break; }
+  }
+  camera.position.set(c.x - fx * back, camUp, c.z - fz * back);
+  const pitch = -Math.atan2(CHASE.up - CHASE.lookY, CHASE.look);
+  shakeT += dt;
+  const amp = (CHASE.shakeRest + (CHASE.shakeTop - CHASE.shakeRest) * Math.min(1, spd / CHASE.shakeRef) + camKnock) * DEG;
+  const sy = Math.sin(shakeT * 31.7) * 0.6 + Math.sin(shakeT * 17.3) * 0.4;
+  const sp = Math.sin(shakeT * 23.1 + 1.7) * 0.6 + Math.sin(shakeT * 11.9) * 0.4;
+  camera.rotation.set(pitch + amp * sp, yaw + amp * sy, 0, 'YXZ');
+  camKnock *= Math.exp(-dt * 5.5);
+  const fov = CHASE.fovBase + CHASE.fovGain * Math.min(1, spd / CHASE.fovRef);
+  if (Math.abs(camera.fov - fov) > 0.15){ camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (c.group) c.group.visible = Math.hypot(camera.position.x - c.x, camera.position.z - c.z) > 2.4;
+}
+
 function updateCamera(dt){
+  if (!player.onFoot && camMode === 0){ updateChase(dt); return; }
   const m = player.onFoot ? FOOT_CAM : CAM_MODES[camMode];
   let px, pz, yaw, spd;
   if (player.onFoot){ px = player.fx; pz = player.fz; yaw = player.fyaw; spd = 0; }
@@ -989,7 +1044,7 @@ beginBtn.addEventListener('click', () => {
 
 /* debug hook for automated checks */
 window.__G = {
-  renderer, scene, camera,
+  renderer, scene, camera, THREE,
   get fps(){ return fps; },
   get player(){ return player; },
   get cars(){ return cars; },
@@ -997,6 +1052,20 @@ window.__G = {
   get engineFreq(){ return engineOsc ? engineOsc.frequency.value : 0; },
   input, toggleVehicle, world, crime, policeCars,
   setInput(k, v){ input[k] = v; },
+  /* headless physics driver: runs the car update without rendering, so
+     acceleration and braking can be measured independently of frame rate */
+  sim(seconds, dt = 1/120){
+    const c = player.car; if (!c) return null;
+    const n = Math.round(seconds / dt);
+    for (let i = 0; i < n; i++) updatePlayerCar(dt);
+    return { speed: c.speed, x: c.x, z: c.z, yaw: c.yaw, vLat: c.vLat };
+  },
+  resetCar(x, z, yaw){
+    const c = player.car; if (!c) return null;
+    c.x = x; c.z = z; c.yaw = yaw; c.speed = 0; c.vx = 0; c.vz = 0; c.vLat = 0;
+    c.yawRate = 0; c.steerAngle = 0; c.spin = 0;
+    return true;
+  },
   teleport(x, z, yaw){ if (player.car){ player.car.x = x; player.car.z = z; player.car.yaw = yaw; player.car.speed = 0; player.car.vx = 0; player.car.vz = 0; player.car.vLat = 0; player.car.yawRate = 0; player.car.steerAngle = 0; } }
 };
 
