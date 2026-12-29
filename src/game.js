@@ -636,6 +636,7 @@ function updatePlayerCar(dt){
     c.z = nz; c.vx *= 0.55; c.vz *= 0.92;
   } else {
     c.vx *= -0.22; c.vz *= -0.22;
+    camKnock = CHASE.knock;
   }
   if (c.x < bounds.x0){ c.x = bounds.x0; c.vx *= -0.3; }
   if (c.x > bounds.x1){ c.x = bounds.x1; c.vx *= -0.3; }
@@ -782,7 +783,52 @@ function updatePeds(dt){
   for (const im of pedMeshes) im.instanceMatrix.needsUpdate = true;
 }
 
+/* Chase camera built to the reference numbers: the yaw is locked rigidly to
+   the car - no lag, no wobble, no lean - and only the distance is damped, in
+   the car's own frame, so the car stays pinned near the middle of the frame
+   all the way through a corner. */
+const CHASE = {
+  back: 6.0, up: 2.9, look: 10, lookY: 1.1,
+  damp: 0.06,                                  // seconds, distance only
+  fovBase: 40, fovGain: 6, fovRef: 200 / 3.6,  // +6 degrees by 200 km/h
+  shakeRest: 0.02, shakeTop: 0.13, shakeRef: 180 / 3.6, knock: 0.3
+};
+const DEG = Math.PI / 180;
+let camBack = CHASE.back, camUp = CHASE.up, camKnock = 0, shakeT = 0;
+
+function updateChase(dt){
+  const c = player.car;
+  if (!c) return;
+  const yaw = c.yaw, spd = Math.abs(c.speed);
+  /* damped distance, not damped position: a lagging position in world space
+     is what makes a chase camera wobble and slide off the car */
+  const wantBack = CHASE.back + Math.min(0.7, spd * 0.014);
+  const k = 1 - Math.exp(-dt / CHASE.damp);
+  camBack += (wantBack - camBack) * k;
+  camUp += (CHASE.up * (camBack / CHASE.back) - camUp) * k;   // keeps the framing as it pulls back
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  let back = camBack;
+  for (let i = 0; i < 6; i++){
+    const tx = c.x - fx * back, tz = c.z - fz * back;
+    if (!hit(tx, tz, 0.5)) break;
+    back *= 0.78;
+    if (back < 1.6){ back = 1.6; break; }
+  }
+  camera.position.set(c.x - fx * back, camUp, c.z - fz * back);
+  const pitch = -Math.atan2(CHASE.up - CHASE.lookY, CHASE.look);
+  shakeT += dt;
+  const amp = (CHASE.shakeRest + (CHASE.shakeTop - CHASE.shakeRest) * Math.min(1, spd / CHASE.shakeRef) + camKnock) * DEG;
+  const sy = Math.sin(shakeT * 31.7) * 0.6 + Math.sin(shakeT * 17.3) * 0.4;
+  const sp = Math.sin(shakeT * 23.1 + 1.7) * 0.6 + Math.sin(shakeT * 11.9) * 0.4;
+  camera.rotation.set(pitch + amp * sp, yaw + amp * sy, 0, 'YXZ');
+  camKnock *= Math.exp(-dt * 5.5);
+  const fov = CHASE.fovBase + CHASE.fovGain * Math.min(1, spd / CHASE.fovRef);
+  if (Math.abs(camera.fov - fov) > 0.15){ camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (c.group) c.group.visible = Math.hypot(camera.position.x - c.x, camera.position.z - c.z) > 2.4;
+}
+
 function updateCamera(dt){
+  if (!player.onFoot && camMode === 0){ updateChase(dt); return; }
   const m = player.onFoot ? FOOT_CAM : CAM_MODES[camMode];
   let px, pz, yaw, spd;
   if (player.onFoot){ px = player.fx; pz = player.fz; yaw = player.fyaw; spd = 0; }
@@ -989,7 +1035,7 @@ beginBtn.addEventListener('click', () => {
 
 /* debug hook for automated checks */
 window.__G = {
-  renderer, scene, camera,
+  renderer, scene, camera, THREE,
   get fps(){ return fps; },
   get player(){ return player; },
   get cars(){ return cars; },
