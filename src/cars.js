@@ -116,6 +116,28 @@ function sideGlass(b, x, z0, z1, y0, y1, col, inward){
   else       b.quad([X, y0, z0], [X, y0, z1], [X, y1, z1], [X, y1, z0], [0,0,0,0,0,0,0,0], col);
 }
 
+/* A flat ring of quads facing the driver, tilted back like a real wheel.
+   Both windings are emitted so it reads from either side without a
+   double-sided material. */
+function steerWheel(b, cx, cy, cz, R, r, tilt, col){
+  const N = 12, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const P = (a, rad) => {
+    const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+    return [cx + x, cy + y * ct, cz + y * st];
+  };
+  for (let i = 0; i < N; i++){
+    const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
+    const o0 = P(a0, R), o1 = P(a1, R), i1 = P(a1, r), i0 = P(a0, r);
+    b.quad(o0, o1, i1, i0, [0,0,1,0,1,1,0,1], col);
+    b.quad(i0, i1, o1, o0, [0,0,1,0,1,1,0,1], col);
+  }
+  // hub + two spokes, so it reads as a wheel and not a hoop
+  b.box(cx, cy, cz, 0.07, 0.07, 0.05, col);
+  b.box(cx, cy - 0.10, cz, 0.05, 0.12, 0.04, col);
+  b.box(cx - 0.10, cy, cz, 0.12, 0.05, 0.04, col);
+  b.box(cx + 0.10, cy, cz, 0.12, 0.05, 0.04, col);
+}
+
 function lights(b, sections, colFront, colRear, which = 'both'){
   const a = sections[0], z = sections[sections.length - 1];
   const hy = 0.10;
@@ -292,6 +314,50 @@ export function makeCar(key, colorOverride, seed = 1, opts = {}){
     b.box(0, 0.85, 0.72, 0.9, 0.35, 0.35, C('#333'));
   }
 
+  /* ---------- cabin interior ----------
+     The hull's faces point outwards, so from the driver's seat they are all
+     culled and the cabin would look like open air. These boxes close it off
+     and give the cockpit view a dash, a wheel and a windscreen frame.
+     Everything merges into the body mesh, so it costs no extra draw call. */
+  let eyeAt = null;
+  {
+    const sA = t.sections[2], sB = t.sections[3], sC = t.sections[4];
+    const sD = t.sections[5] || sC;
+    const cabF = sA.z + 0.04;
+    const cabR = Math.min(sD.z + 0.28, sC.z + 0.60);
+    const roofY = Math.min(sB.yt, sC.yt) - 0.07;
+    const hwI = Math.min(sB.hw, sC.hw) - 0.06;
+    const seatX = -hwI * 0.40;              // left-hand drive, like Egypt
+    const TRIMI = C('#4a525c'), DASHI = C('#363d45'), DARKI = C('#2b3138');
+    b.box(0, 0.94, cabF + 0.20, hwI * 2, 0.24, 0.40, DASHI);           // dash face
+    b.box(0, 1.055, cabF + 0.26, hwI * 2 - 0.05, 0.05, 0.50, TRIMI);   // dash top
+    b.box(seatX, 1.075, cabF + 0.24, 0.36, 0.12, 0.14, DARKI);         // binnacle
+    b.box(seatX, 0.92, cabF + 0.34, 0.06, 0.06, 0.22, DARKI);          // column
+    b.box(0, 0.40, (cabF + cabR) / 2, hwI * 2, 0.05, cabR - cabF, DARKI);          // floor
+    b.box(0, roofY, (sB.z + sC.z) / 2 + 0.15, hwI * 2, 0.05, sC.z - sB.z + 0.5, DARKI); // roof liner
+    b.box(-hwI, 0.76, (cabF + cabR) / 2, 0.05, 0.68, cabR - cabF, TRIMI);          // door cards
+    b.box(hwI, 0.76, (cabF + cabR) / 2, 0.05, 0.68, cabR - cabF, TRIMI);
+    b.box(0, 0.98, cabR, hwI * 2, 0.10, 0.20, TRIMI);                  // rear shelf
+    b.box(0, roofY - 0.01, sB.z + 0.06, hwI * 2, 0.07, 0.12, TRIMI);   // windscreen header
+    b.box(0, roofY - 0.11, sB.z + 0.13, 0.20, 0.07, 0.04, DARKI);      // mirror
+    // A-pillars: from the dash corners up to the roof, so the view is framed
+    const pillar = (sgn) => {
+      const xo = sgn * hwI, xi = sgn * (hwI - 0.11);
+      const a0 = [xo, 1.02, cabF + 0.30], a1 = [xo, roofY, sB.z + 0.10];
+      const b0 = [xi, 1.02, cabF + 0.30], b1 = [xi, roofY, sB.z + 0.10];
+      b.quad(a0, a1, b1, b0, [0,0,1,0,1,1,0,1], TRIMI);
+      b.quad(b0, b1, a1, a0, [0,0,1,0,1,1,0,1], TRIMI);
+    };
+    pillar(-1); pillar(1);
+    steerWheel(b, seatX, 0.97, cabF + 0.40, 0.20, 0.152, -0.42, C('#39414a'));
+    /* instrument cluster: unlit material, so the gauges glow at night like
+       the ones in every Egyptian car that still has a working dashboard */
+    lb.box(seatX - 0.10, 1.10, cabF + 0.085, 0.13, 0.07, 0.02, C('#3fd0a0'));
+    lb.box(seatX + 0.10, 1.10, cabF + 0.085, 0.13, 0.07, 0.02, C('#e0b45a'));
+    lb.box(seatX, 0.92, cabF + 0.26, 0.24, 0.02, 0.02, C('#5f7f9a'));
+    eyeAt = [seatX, roofY - 0.17, cabF + 0.84];
+  }
+
   const geo = b.build();
   const mesh = new THREE.Mesh(geo, bodyMat);
   mesh.castShadow = true;
@@ -307,6 +373,11 @@ export function makeCar(key, colorOverride, seed = 1, opts = {}){
     bodyGroup.add(rm);
   }
   group.add(bodyGroup);
+  /* where the driver's eyes are, carried with the body so the cockpit camera
+     follows the roll and pitch for free */
+  const eye = new THREE.Object3D();
+  if (eyeAt) eye.position.set(eyeAt[0], eyeAt[1], eyeAt[2]);
+  bodyGroup.add(eye);
 
   // plates (front + rear, merged into a single mesh)
   const pm = plateMats[Math.floor(r() * plateMats.length) % plateMats.length];
@@ -356,5 +427,5 @@ export function makeCar(key, colorOverride, seed = 1, opts = {}){
   }
 
   group.traverse(o => { if (o.isMesh) o.frustumCulled = true; });
-  return { group, body: bodyGroup, wheels: wheelParts, rearMat, indL, indR, type: t, len: t.len, wid: t.wid, name: t.name };
+  return { group, body: bodyGroup, eye, wheels: wheelParts, rearMat, indL, indR, type: t, len: t.len, wid: t.wid, name: t.name };
 }

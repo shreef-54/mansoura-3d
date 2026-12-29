@@ -168,7 +168,7 @@ function spawnCar(typeKey, x, z, yaw, opts = {}){
   car.group.rotation.y = yaw;
   scene.add(car.group);
   const obj = {
-    typeKey, group: car.group, body: car.body, wheels: car.wheels, rearMat: car.rearMat,
+    typeKey, group: car.group, body: car.body, eye: car.eye, wheels: car.wheels, rearMat: car.rearMat,
     indL: car.indL, indR: car.indR,
     name: car.name, len: car.len, wid: car.wid,
     x, z, yaw, speed: 0, steer: 0, vLat: 0, yawRate: 0, steerAngle: 0, spin: 0, roll: 0, pitch: 0,
@@ -394,7 +394,7 @@ window.addEventListener('keydown', (e) => {
   if (keyMap[e.code]){ input[keyMap[e.code]] = true; e.preventDefault(); }
   if (e.code === 'KeyE'){ toggleVehicle(); e.preventDefault(); }
   if (e.code === 'KeyH'){ horn(); }
-  if (e.code === 'KeyC'){ camMode = (camMode + 1) % 3; }
+  if (e.code === 'KeyC'){ camMode = (camMode + 1) % 4; }
   if (e.code === 'KeyR'){ resetToRoad(); }
 });
 window.addEventListener('keyup', (e) => {
@@ -419,6 +419,7 @@ bindTouch('tLeft', 'left');
 bindTouch('tRight', 'right');
 $('tEnter').addEventListener('click', (e) => { e.preventDefault(); toggleVehicle(); });
 $('tHorn').addEventListener('click', (e) => { e.preventDefault(); horn(); });
+$('tCam').addEventListener('click', (e) => { e.preventDefault(); camMode = (camMode + 1) % 4; });
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch){
@@ -530,6 +531,24 @@ const CAM_MODES = [
   { back: 0.5, up: 2.0, look: 12 }
 ];
 const FOOT_CAM = { back: 5.8, up: 3.4, look: 9 };
+/* cockpit view: the eye rides on the body, so the camera inherits roll and
+   pitch instead of chasing it. A touch of nose-down keeps the dash and the
+   road in the same frame. */
+const camQuat = new THREE.Quaternion();
+const COCKPIT_TILT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.09, 0, 0, 'XYZ'));
+function updateCockpit(){
+  const c = player.car;
+  if (!c || !c.eye) return false;
+  c.eye.getWorldPosition(camPos);
+  camera.position.copy(camPos);
+  c.eye.getWorldQuaternion(camQuat);
+  camQuat.multiply(COCKPIT_TILT);
+  camera.quaternion.copy(camQuat);
+  if (Math.abs(camera.fov - 68) > 0.2){ camera.fov = 68; camera.updateProjectionMatrix(); }
+  if (c.group) c.group.visible = true;
+  camInit = false;            /* a later chase view snaps instead of flying in */
+  return true;
+}
 
 /* ---------------- loop ---------------- */
 const clock = new THREE.Clock();
@@ -783,7 +802,8 @@ function updatePeds(dt){
 }
 
 function updateCamera(dt){
-  const m = player.onFoot ? FOOT_CAM : CAM_MODES[camMode];
+  if (!player.onFoot && camMode === 3 && updateCockpit()) return;
+  const m = player.onFoot ? FOOT_CAM : (CAM_MODES[camMode] || CAM_MODES[0]);
   let px, pz, yaw, spd;
   if (player.onFoot){ px = player.fx; pz = player.fz; yaw = player.fyaw; spd = 0; }
   else { px = player.car.x; pz = player.car.z; yaw = player.car.yaw; spd = player.car.speed; }
@@ -994,6 +1014,8 @@ window.__G = {
   get player(){ return player; },
   get cars(){ return cars; },
   get missionIndex(){ return missionIndex; },
+  get camMode(){ return camMode; },
+  get hasEye(){ return !!(player.car && player.car.eye); },
   get engineFreq(){ return engineOsc ? engineOsc.frequency.value : 0; },
   input, toggleVehicle, world, crime, policeCars,
   setInput(k, v){ input[k] = v; },
