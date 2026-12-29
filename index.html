@@ -25,6 +25,7 @@
 
   /* speed */
   #speedBox{top:calc(12px + env(safe-area-inset-top));inset-inline-start:12px;padding:8px 14px 6px;text-align:center;min-width:96px}
+  #gearNo{font-size:15px;font-weight:800;color:var(--accent);line-height:1;margin-bottom:2px;letter-spacing:1px}
   #speed{font-size:30px;font-weight:800;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
   #speedUnit{font-size:11px;color:var(--muted);margin-top:2px}
   #carName{font-size:12px;color:var(--accent);margin-top:4px;font-weight:700}
@@ -96,6 +97,7 @@
 <canvas id="c"></canvas>
 
 <div id="speedBox" class="hud card">
+  <div id="gearNo">1</div>
   <div id="speed">0</div>
   <div id="speedUnit">كم/س</div>
   <div id="carName">—</div>
@@ -128,6 +130,9 @@
     <h1>المنصورة <span>3D</span></h1>
     <p>كورنيش النيل، برج الساعة، شوارع المدينة، وعربيات مصرية بنمر مصرية.<br>اسوق في مدينتك.</p>
     <button id="begin">يلا نبدأ</button>
+    <div id="credits" style="margin:14px auto 0;max-width:520px;font-size:11px;line-height:1.5;color:#8f9aa6;text-align:center">
+      موديل الجيلي إمجراند ٧: teenlin3 — CC BY 4.0 · صوت المحرك: Kenney Starter Kit Racing — CC0
+    </div>
     <div class="keys" id="keyHelp">
       <div><kbd>W</kbd><kbd>↑</kbd> بنزين</div>
       <div><kbd>S</kbd><kbd>↓</kbd> فرامل / رجوع</div>
