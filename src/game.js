@@ -173,6 +173,74 @@ function spawnPeds(n){
 }
 spawnPeds(34);
 
+/* ---------------- police ---------------- */
+let wanted = 0, lastCrime = 0, lastSpawn = 0;
+const policeCars = [];
+function crime(n){
+  wanted = Math.min(3, wanted + n);
+  lastCrime = performance.now();
+}
+function spawnPolice(){
+  const pc = player.car;
+  if (!pc) return;
+  const roads = [];
+  for (const x of ROADS) for (const z of ROADS){
+    const d = Math.hypot(x - pc.x, z - pc.z);
+    if (d > 55 && d < 150) roads.push({ x, z, d });
+  }
+  if (!roads.length) return;
+  const spot = roads[Math.floor(Math.random() * roads.length)];
+  const yaw = Math.atan2(-(pc.x - spot.x), -(pc.z - spot.z));
+  const c = spawnCar('police', spot.x, spot.z, yaw, {});
+  c.ai = null; c.police = true;
+  // roof lights
+  const mk = (col, x) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: col }));
+    m.position.set(x, 1.62, 0);
+    c.group.add(m);
+    return m;
+  };
+  c.red = mk(0xff2b1e, -0.3);
+  c.blue = mk(0x2b6bff, 0.3);
+  policeCars.push(c);
+  lastSpawn = performance.now();
+}
+function updatePolice(dt){
+  // decay
+  if (wanted > 0 && performance.now() - lastCrime > 14000){
+    wanted = 0;
+  }
+  while (policeCars.length < wanted && performance.now() - lastSpawn > 2500){
+    spawnPolice();
+  }
+  const t = performance.now() / 220;
+  const flash = Math.floor(t) % 2 === 0;
+  for (const c of policeCars){
+    if (c.red){ c.red.visible = flash; c.blue.visible = !flash; }
+    const p = player.car;
+    if (!p){ c.speed = 0; continue; }
+    const dx = p.x - c.x, dz = p.z - c.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const targetYaw = Math.atan2(-dx, -dz);
+    let dy = targetYaw - c.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    c.yaw += Math.max(-1.9 * dt, Math.min(1.9 * dt, dy));
+    c.speed = Math.min(24, c.speed + 9 * dt);
+    if (d < 7) c.speed *= 0.5;
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    const nx = c.x + fx * c.speed * dt, nz = c.z + fz * c.speed * dt;
+    if (!hit(nx, nz, 1.4)){ c.x = nx; c.z = nz; }
+    else if (!hit(nx, c.z, 1.4)){ c.x = nx; c.speed *= 0.92; }
+    else if (!hit(c.x, nz, 1.4)){ c.z = nz; c.speed *= 0.92; }
+    else { c.speed *= 0.6; c.yaw += 1.6 * dt; }
+    c.group.position.set(c.x, 0, c.z);
+    c.group.rotation.y = c.yaw;
+  }
+  const el = $('wanted');
+  if (wanted > 0) el.classList.add('on'); else el.classList.remove('on');
+}
+
 /* ---------------- player state ---------------- */
 const player = {
   car: playerCar,
@@ -460,8 +528,20 @@ function updateTraffic(dt){
 }
 
 function updatePeds(dt){
+  const pc = player.car;
   for (const p of peds){
+    if (p.dead) continue;
     p.t += dt;
+    if (pc && Math.abs(pc.speed) > 5 && !player.onFoot){
+      const d2 = (p.x - pc.x) ** 2 + (p.z - pc.z) ** 2;
+      if (d2 < 5.3){
+        p.dead = true;
+        p.mesh.visible = false;
+        crime(1);
+        toast('خبطت واحد! الشرطة جاية');
+        continue;
+      }
+    }
     const nx = p.x + Math.sin(p.yaw) * p.speed * dt;
     const nz = p.z + Math.cos(p.yaw) * p.speed * dt;
     if (hit(nx, nz, 0.4) || Math.abs(nx) > CITY || Math.abs(nz) > CITY){ p.yaw += Math.PI * 0.7; }
@@ -603,6 +683,7 @@ function frame(){
 
   if (player.onFoot) updateFoot(dt); else updatePlayerCar(dt);
   updateTraffic(dt);
+  updatePolice(dt);
   updatePeds(dt);
   updateCamera(dt);
   updateHUD(dt);
@@ -644,7 +725,7 @@ window.__G = {
   get player(){ return player; },
   get cars(){ return cars; },
   get missionIndex(){ return missionIndex; },
-  input, toggleVehicle, world,
+  input, toggleVehicle, world, crime, policeCars,
   setInput(k, v){ input[k] = v; },
   teleport(x, z, yaw){ if (player.car){ player.car.x = x; player.car.z = z; player.car.yaw = yaw; player.car.speed = 0; } }
 };
