@@ -39,7 +39,10 @@ function dotTexture(){
   return t;
 }
 
-export function createFx(scene){
+export function createFx(scene, opts = {}){
+  /* in daylight there is no headlight pool and no brake glow on the road:
+     additive light on sunlit asphalt just reads as a pale patch of tarmac */
+  const poolOn = opts.headlightPool !== false;
   const pool = poolTexture();
 
   /* ---- headlight pool ---- */
@@ -170,11 +173,11 @@ export function createFx(scene){
       hlRig.visible = false; brake.visible = false;
       lastWheel[0] = lastWheel[1] = null;
     } else {
-      hlRig.visible = true;
+      hlRig.visible = poolOn;
       hlRig.position.set(car.x, 0, car.z);
       hlRig.rotation.y = car.yaw;
       /* tail lights are on all night; they flare when he brakes */
-      brake.visible = true;
+      brake.visible = poolOn;
       brake.material.opacity = (st.braking && Math.abs(car.speed) > 0.4) ? 0.34 : 0.05;
       brake.position.set(
         car.x + Math.sin(car.yaw) * (car.len * 0.5 + 1.9),

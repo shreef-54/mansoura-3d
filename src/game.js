@@ -130,7 +130,7 @@ function updateDust(dt){
 /* ---------------- world ---------------- */
 const world = buildWorld(scene);
 const { colliders, stops, blockRects, bounds } = world;
-const fx = createFx(scene);
+const fx = createFx(scene, { headlightPool: false });
 /* a warm lamp riding behind the player's car: at night the paint read as a
    black shape from the chase camera, which is the only angle he drives from */
 const carLamp = new THREE.PointLight(0xffd8a8, 0, 20, 2);

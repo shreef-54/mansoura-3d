@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Builder, C } from './build.js';
 import {
-  facadeTextures, shopAtlas, shopEmissive, asphaltTexture, asphaltRoughnessTexture, pavementTexture, waterTexture,
+  facadeTextures, shopAtlas, shopEmissive, asphaltTexture, asphaltRoughnessTexture, dayRoadTexture, pavementTexture, waterTexture,
   waterStreakTexture, farBankLightsTexture,
   streetSignTexture, billboardTexture, clockTexture, mulberry32, skyTexture, daySkyTexture
 } from './tex.js';
@@ -42,11 +42,14 @@ export function buildWorld(scene, onProgress = () => {}){
 
   /* ---------------- roads ---------------- */
   const roadLen = 2 * (CITY + 40);
+  /* the two directions are laid 4 cm apart in height: at the junctions the
+     two boxes used to share one plane and fight for it, which showed up as a
+     paler rectangle of road exactly where a side street crossed */
   for (const x of ROADS){
-    road.box(x, 0.0, -10, ROAD_W, 0.08, roadLen, [1, 1, 1], { su: 16, sv: 16 });
+    road.box(x, -0.02, -10, ROAD_W, 0.08, roadLen, [1, 1, 1], { su: 4, sv: 4 });
   }
   for (const z of ROADS){
-    road.box(0, 0.0, z, roadLen, 0.08, ROAD_W, [1, 1, 1], { su: 16, sv: 16 });
+    road.box(0, 0.0, z, roadLen, 0.08, ROAD_W, [1, 1, 1], { su: 4, sv: 4 });
   }
 
   /* lane dashes + crosswalks */
@@ -553,12 +556,11 @@ export function buildWorld(scene, onProgress = () => {}){
   const paveMat  = new THREE.MeshStandardMaterial({
     map: pavementTexture(), color: 0xc9c9c2, vertexColors: true, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.2
   });
-  /* wet asphalt: darkened albedo, roughness variation from the roughness
-     map (smooth puddle patches mirror the PMREM sky, rough areas stay
-     matte), and a strong environment reflection. No planar mirror. */
+  /* day asphalt: flat even grey, fine grain only, matte, almost no sky
+     reflection - a clean road reads better in sunlight than a varied one. */
   const roadMat  = new THREE.MeshStandardMaterial({
-    map: asphaltTexture(), color: 0xc4c8cc,
-    vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.35
+    map: dayRoadTexture(), color: 0xffffff,
+    vertexColors: true, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.15
   });
   /* shopfronts: lit signs and open interiors glow via the emissive twin */
   const shopMat  = new THREE.MeshStandardMaterial({

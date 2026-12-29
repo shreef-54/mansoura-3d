@@ -185,6 +185,28 @@ export function asphaltTexture(){
   return mkTex(c, 1, 1);
 }
 
+/* Daytime road surface: one flat even grey with only fine grain. The wet
+   texture's damp patches and repairs read as oil stains in daylight, so the
+   day version carries no large-scale variation at all - the lane markings
+   and the kerb do the work instead. Grain is fine enough (tiled at 4 m) that
+   it reads as tarmac, not dirt. */
+export function dayRoadTexture(){
+  const c = cv(512, 512), x = c.getContext('2d');
+  x.fillStyle = '#6d7075'; x.fillRect(0, 0, 512, 512);
+  const r = mulberry32(41);
+  for (let i = 0; i < 26000; i++){
+    const g = 96 + Math.floor(r() * 30);
+    x.fillStyle = `rgba(${g},${g + 1},${g + 4},${0.10 + r() * 0.22})`;
+    x.fillRect(r() * 512, r() * 512, 1 + r() * 1.6, 1 + r() * 1.6);
+  }
+  for (let i = 0; i < 5000; i++){
+    const g = 88 + Math.floor(r() * 20);
+    x.fillStyle = `rgba(${g},${g + 1},${g + 3},${0.10 + r() * 0.16})`;
+    x.fillRect(r() * 512, r() * 512, 1, 1);
+  }
+  return mkTex(c, 1, 1);
+}
+
 /* Roughness variation for the wet road: mostly rough (light grey), with
    smooth dark patches where water sits, so the sky reflection breaks up
    and pools instead of looking like a uniform mirror. Stored linear
