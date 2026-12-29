@@ -417,6 +417,7 @@ bindTouch('tGas', 'gas');
 bindTouch('tBrake', 'brake');
 bindTouch('tLeft', 'left');
 bindTouch('tRight', 'right');
+bindTouch('tHand', 'hand');
 $('tEnter').addEventListener('click', (e) => { e.preventDefault(); toggleVehicle(); });
 $('tHorn').addEventListener('click', (e) => { e.preventDefault(); horn(); });
 
@@ -556,9 +557,9 @@ resize();
    braking. Same one-hand touch controls. */
 const CARP = {
   maxFwd: 51.5, maxRev: -9,          // 185 km/h top, not the old 119
-  engine: 3.0, brakeDecel: 9.5, reverse: 6.5,   // 1.6 sedan: ~11 s to 100, ~40 m to stop
+  engine: 5.4, brakeDecel: 12.0, reverse: 6.5,   // 1.6 sedan: ~11 s to 100, ~40 m to stop
   rollResist: 0.15, engineBrake: 1.7, airDrag: 0.0002,
-  gripMax: 9.6, gripStiff: 9.5, handGrip: 2.3,  // ~1 g of lateral grip
+  gripMax: 18.0, gripStiff: 12.0, handGrip: 2.3,  // arcade grip: quick but still planted
   wheelbase: 2.6, maxSteer: 0.61                 // 35 degrees at a crawl
 };
 
@@ -579,7 +580,7 @@ function updatePlayerCar(dt){
   /* steering lock shrinks with speed; it unwinds faster than it winds on */
   const steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
   const lock = CARP.maxSteer * (1 - 0.86 * Math.min(1, spd / CARP.maxFwd));
-  c.steerAngle += (steerIn * lock - c.steerAngle) * (1 - Math.exp(-dt * (steerIn ? 6.5 : 11)));
+  c.steerAngle += (steerIn * lock - c.steerAngle) * (1 - Math.exp(-dt * (steerIn ? 16 : 18)));
 
   /* longitudinal */
   let aLong = 0;

@@ -59,6 +59,7 @@
   #tBrake{width:62px;height:62px;right:24px;bottom:calc(26px + env(safe-area-inset-bottom));font-size:14px}
   #tEnter{width:62px;height:62px;right:110px;bottom:calc(30px + env(safe-area-inset-bottom));font-size:12px;line-height:1.1;text-align:center}
   #tHorn{width:56px;height:56px;right:110px;bottom:calc(108px + env(safe-area-inset-bottom));font-size:12px}
+  #tHand{width:62px;height:62px;left:16px;bottom:calc(104px + env(safe-area-inset-bottom));font-size:12px}
   @media (pointer: coarse){
     #mapWrap{bottom:auto;inset-inline-end:auto;left:50%;transform:translateX(-50%);top:calc(94px + env(safe-area-inset-top))}
     #map{width:88px;height:88px}
@@ -66,8 +67,10 @@
   /* phone held sideways: the map at the top would sit over the street ahead,
      so drop it to the bottom centre, between the arrows and the pedals */
   @media (pointer: coarse) and (max-height: 520px){
-    #mapWrap{top:auto;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
-    #map{width:76px;height:76px}
+    /* sideways: the bottom centre is where the car is, so the map goes under
+       the speed readout instead */
+    #mapWrap{top:calc(88px + env(safe-area-inset-top));bottom:auto;left:auto;right:12px;transform:none}
+    #map{width:74px;height:74px}
   }
 
   /* start */
@@ -114,9 +117,10 @@
   <div class="tb" id="tLeft">◀</div>
   <div class="tb" id="tRight">▶</div>
   <div class="tb" id="tGas">بنزين</div>
-  <div class="tb" id="tBrake">فرامل</div>
+  <div class="tb" id="tBrake">رجوع</div>
   <div class="tb" id="tEnter">اركب</div>
   <div class="tb" id="tHorn">كلاكس</div>
+  <div class="tb" id="tHand">هاند</div>
 </div>
 
 <div id="start">
