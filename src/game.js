@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { buildWorld, ROADS, HALF, CORNICHE_Z, CITY } from './world.js';
 import { makeCar, CAR_TYPES } from './cars.js';
-import { skyTexture } from './tex.js';
+import { skyTexture, drawClock } from './tex.js';
+import { createFx } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
 const errBox = $('err');
@@ -127,6 +128,11 @@ function updateDust(dt){
 /* ---------------- world ---------------- */
 const world = buildWorld(scene);
 const { colliders, stops, blockRects, bounds } = world;
+const fx = createFx(scene);
+/* a warm lamp riding behind the player's car: at night the paint read as a
+   black shape from the chase camera, which is the only angle he drives from */
+const carLamp = new THREE.PointLight(0xffd8a8, 0, 20, 2);
+scene.add(carLamp);
 
 /* spatial hash for collisions */
 const CELL = 24;
@@ -157,13 +163,15 @@ function hit(x, z, r){
 /* ---------------- cars ---------------- */
 const cars = [];
 function spawnCar(typeKey, x, z, yaw, opts = {}){
-  const car = makeCar(typeKey, opts.color, cars.length + 3);
+  const car = makeCar(typeKey, opts.color, cars.length + 3, { detailed: !!opts.detailed });
   car.group.position.set(x, 0, z);
   car.group.rotation.y = yaw;
   scene.add(car.group);
   const obj = {
-    typeKey, group: car.group, name: car.name, len: car.len, wid: car.wid,
-    x, z, yaw, speed: 0, steer: 0,
+    typeKey, group: car.group, body: car.body, wheels: car.wheels, rearMat: car.rearMat,
+    indL: car.indL, indR: car.indR,
+    name: car.name, len: car.len, wid: car.wid,
+    x, z, yaw, speed: 0, steer: 0, vLat: 0, yawRate: 0, steerAngle: 0, spin: 0, roll: 0, pitch: 0,
     parked: !!opts.parked, ai: opts.ai || null, isPlayer: false,
     bob: Math.random() * 6.28
   };
@@ -173,7 +181,7 @@ function spawnCar(typeKey, x, z, yaw, opts = {}){
 
 /* player starts in the Verna on the corniche */
 const start = { x: -110, z: CORNICHE_Z + 4.5, yaw: -Math.PI / 2 };
-const playerCar = spawnCar('verna', start.x, start.z, start.yaw, { color: '#dfe3e6' });
+const playerCar = spawnCar('verna', start.x, start.z, start.yaw, { color: '#dfe3e6', detailed: true });
 playerCar.isPlayer = true;
 
 /* parked cars he can hop into */
@@ -466,6 +474,8 @@ function toggleVehicle(){
     player.fz = c.z - Math.sin(c.yaw) * 2.2;
     player.fyaw = c.yaw;
     c.speed = 0;
+    c.vx = 0; c.vz = 0; c.vLat = 0; c.yawRate = 0;
+    c.group.visible = true;
     c.isPlayer = false;
     player.car = null;
     footAvatar.visible = true;
@@ -477,6 +487,7 @@ function toggleVehicle(){
     player.car = c;
     c.isPlayer = true;
     c.speed = 0;
+    c.vx = 0; c.vz = 0; c.vLat = 0; c.yawRate = 0;
     if (c.ai){ c.ai = null; }
     footAvatar.visible = false;
     enterBtn.textContent = 'انزل';
@@ -522,7 +533,7 @@ const FOOT_CAM = { back: 5.8, up: 3.4, look: 9 };
 
 /* ---------------- loop ---------------- */
 const clock = new THREE.Clock();
-let frames = 0, fpsT = 0, fps = 60;
+let frames = 0, fpsT = 0, fps = 60, clockTick = 0;
 let started = false;
 
 const MAX_H = 720; /* internal render height cap; the browser upscales to the CSS size */
@@ -537,44 +548,148 @@ function resize(){
 window.addEventListener('resize', resize);
 resize();
 
+/* ---------------- car physics ---------------- */
+/* A bicycle-style model instead of the old arcade slide: longitudinal force
+   from throttle/brake/engine braking, lateral grip that saturates and then
+   falls away (so the rear lets go progressively), yaw rate taken from the
+   steering geometry, and a body that leans into corners and dives under
+   braking. Same one-hand touch controls. */
+const CARP = {
+  maxFwd: 33, maxRev: -9,
+  engine: 9.4, brakeDecel: 21, reverse: 6.5,
+  rollResist: 0.35, engineBrake: 1.7, airDrag: 0.0009,
+  gripMax: 9.6, gripStiff: 9.5, handGrip: 2.3,
+  wheelbase: 2.6, maxSteer: 0.58
+};
+
 function updatePlayerCar(dt){
   const c = player.car;
-  const maxFwd = 33, maxRev = -9;
-  const accel = 9.5;
-  if (input.gas) c.speed += accel * dt;
-  if (input.brake){
-    if (c.speed > 0.4) c.speed -= 22 * dt;
-    else c.speed -= 6 * dt;
+  if (c.spin === undefined){
+    c.vLat = 0; c.yawRate = 0; c.steerAngle = 0; c.spin = 0; c.roll = 0; c.pitch = 0;
   }
-  // drag
-  c.speed -= c.speed * (input.gas || input.brake ? 0.25 : 0.85) * dt;
-  if (input.hand) c.speed *= Math.max(0, 1 - 3.5 * dt);
-  c.speed = Math.max(maxRev, Math.min(maxFwd, c.speed));
+  const f = { x: -Math.sin(c.yaw), z: -Math.cos(c.yaw) };
+  const r = { x: -f.z, z: f.x };
+  /* velocity lives in world space; the heading only rotates the body, so a
+     turn leaves real slip behind instead of the car tracking the road */
+  if (c.vx === undefined){ c.vx = 0; c.vz = 0; }
+  let vLong = c.vx * f.x + c.vz * f.z;
+  let vLat = c.vx * r.x + c.vz * r.z;
+  const spd = Math.abs(vLong);
 
+  /* steering lock shrinks with speed; it unwinds faster than it winds on */
   const steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-  const grip = Math.min(1, Math.abs(c.speed) / 5) * (1 - Math.min(0.42, Math.abs(c.speed) / 78));
-  c.steer += (steerIn - c.steer) * Math.min(1, dt * 9);
-  c.yaw += c.steer * 1.7 * grip * Math.sign(c.speed || 1) * dt;
+  const lock = CARP.maxSteer * (1 - 0.60 * Math.min(1, spd / 34));
+  c.steerAngle += (steerIn * lock - c.steerAngle) * (1 - Math.exp(-dt * (steerIn ? 6.5 : 11)));
 
-  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
-  let nx = c.x + fx * c.speed * dt;
-  let nz = c.z + fz * c.speed * dt;
-
-  const r = 1.35;
-  if (!hit(nx, nz, r)){
-    c.x = nx; c.z = nz;
-  } else if (!hit(nx, c.z, r)){
-    c.x = nx; c.speed *= 0.86;
-  } else if (!hit(c.x, nz, r)){
-    c.z = nz; c.speed *= 0.86;
-  } else {
-    c.speed = -c.speed * 0.22;
+  /* longitudinal */
+  let aLong = 0;
+  if (input.gas){
+    if (vLong > -0.4) aLong += CARP.engine * (1 - 0.72 * Math.min(1, vLong / CARP.maxFwd));
+    else aLong += 9;
   }
-  // world bounds
-  if (c.x < bounds.x0){ c.x = bounds.x0; c.speed *= -0.3; }
-  if (c.x > bounds.x1){ c.x = bounds.x1; c.speed *= -0.3; }
-  if (c.z < bounds.z0){ c.z = bounds.z0; c.speed *= -0.3; }
-  if (c.z > bounds.z1){ c.z = bounds.z1; c.speed *= -0.3; }
+  if (input.brake){
+    if (vLong > 0.6) aLong -= CARP.brakeDecel;
+    else aLong -= CARP.reverse * (1 - 0.8 * Math.min(1, vLong / CARP.maxRev));
+  }
+  if (!input.gas && !input.brake) aLong -= Math.sign(vLong) * (CARP.rollResist + CARP.engineBrake * Math.min(1, spd / 7));
+  aLong -= Math.sign(vLong) * CARP.airDrag * vLong * vLong;
+  if (input.hand) aLong -= Math.sign(vLong) * 7;
+  vLong += aLong * dt;
+  if (vLong > CARP.maxFwd) vLong = CARP.maxFwd;
+  if (vLong < CARP.maxRev) vLong = CARP.maxRev;
+  if (Math.abs(vLong) < 0.06 && !input.gas && !input.brake) vLong = 0;
+
+  /* lateral grip: saturates, then fades as the slip angle grows */
+  let slip = Math.abs(vLat);
+  const gripBase = input.hand ? CARP.handGrip : CARP.gripMax;
+  const grip = gripBase * (1 - 0.42 * Math.min(1, slip / 7));
+  let latAcc = -vLat * CARP.gripStiff;
+  if (latAcc > grip) latAcc = grip;
+  if (latAcc < -grip) latAcc = -grip;
+  vLat += latAcc * dt;
+
+  /* yaw from the steering geometry, rate-limited so the car has weight */
+  const wantYaw = (vLong / CARP.wheelbase) * Math.tan(c.steerAngle);
+  let dYaw = wantYaw - c.yawRate;
+  const yawMax = (input.hand ? 8.5 : 6.2) * dt;
+  if (dYaw > yawMax) dYaw = yawMax;
+  if (dYaw < -yawMax) dYaw = -yawMax;
+  c.yawRate += dYaw;
+  if (input.hand) c.yawRate += c.steerAngle * 1.7 * dt * Math.sign(vLong || 1);
+  c.yawRate *= Math.exp(-dt * 0.9);
+
+  /* recompose in the CURRENT heading, then rotate: the rotation is what
+     leaves the slip behind for the next frame to fight */
+  c.vx = f.x * vLong + r.x * vLat;
+  c.vz = f.z * vLong + r.z * vLat;
+  c.yaw += c.yawRate * dt;
+
+  const nx = c.x + c.vx * dt;
+  const nz = c.z + c.vz * dt;
+
+  const rr = 1.35;
+  if (!hit(nx, nz, rr)){
+    c.x = nx; c.z = nz;
+  } else if (!hit(nx, c.z, rr)){
+    c.x = nx; c.vx *= 0.92; c.vz *= 0.55;
+  } else if (!hit(c.x, nz, rr)){
+    c.z = nz; c.vx *= 0.55; c.vz *= 0.92;
+  } else {
+    c.vx *= -0.22; c.vz *= -0.22;
+  }
+  if (c.x < bounds.x0){ c.x = bounds.x0; c.vx *= -0.3; }
+  if (c.x > bounds.x1){ c.x = bounds.x1; c.vx *= -0.3; }
+  if (c.z < bounds.z0){ c.z = bounds.z0; c.vz *= -0.3; }
+  if (c.z > bounds.z1){ c.z = bounds.z1; c.vz *= -0.3; }
+
+  /* read the speed and the slip back off the new heading */
+  const nf = { x: -Math.sin(c.yaw), z: -Math.cos(c.yaw) };
+  const nr = { x: -nf.z, z: nf.x };
+  c.speed = c.vx * nf.x + c.vz * nf.z;
+  vLat = c.vx * nr.x + c.vz * nr.z;
+  vLong = c.speed;
+  c.vLat = vLat;
+  slip = Math.abs(vLat);
+
+  /* body attitude: lean out of the corner, dive under braking */
+  const latAccel = c.yawRate * vLong;
+  const rollT = Math.max(-0.11, Math.min(0.11, -latAccel * 0.011));
+  const pitchT = Math.max(-0.075, Math.min(0.05, aLong * 0.0055));
+  c.roll += (rollT - c.roll) * (1 - Math.exp(-dt * 7));
+  c.pitch += (pitchT - c.pitch) * (1 - Math.exp(-dt * 6));
+  if (c.body){
+    c.body.rotation.z = c.roll;
+    c.body.rotation.x = c.pitch;
+  }
+
+  /* wheels: spin at road speed, front pair steers */
+  if (c.wheels){
+    c.spin += (vLong / (c.wheels[0].r || 0.32)) * dt;
+    for (const w of c.wheels){
+      w.mesh.rotation.x = -c.spin;
+      if (w.front) w.pivot.rotation.y = c.steerAngle;
+    }
+  }
+
+  /* brake lights */
+  if (c.rearMat){    const on = (input.brake && vLong > -0.2) || input.hand;
+    const k = on ? 2.2 : 1.0;
+    if (c.rearMat.__k !== k){ c.rearMat.__k = k; c.rearMat.color.setScalar(k); }
+  }
+
+  /* indicators blink with the steering, no extra buttons on the phone */
+  if (c.indL && c.indR){
+    const blink = (performance.now() % 760) < 400;
+    c.indL.visible = blink && c.steerAngle > 0.12;
+    c.indR.visible = blink && c.steerAngle < -0.12;
+  }
+
+  /* for the effects layer */
+  c.slip = slip;
+  c.braking = !!input.brake;
+  const onRoad = Math.abs(c.z - CORNICHE_Z) < 9 ||
+    ROADS.some((v) => Math.abs(c.x - v) < 7 || Math.abs(c.z - v) < 7);
+  c.offRoad = !onRoad;
 
   c.group.position.set(c.x, 0, c.z);
   c.group.rotation.y = c.yaw;
@@ -695,6 +810,12 @@ function updateCamera(dt){
   if (!camInit){ camPos.copy(desired); camTarget.set(tx, 1.2, tz); camInit = true; }
   const k = 1 - Math.exp(-7 * dt);
   camPos.lerp(desired, k);
+  /* when a wall behind the car forces the camera in close it can end up
+     inside the body and fill the screen with a grey slab: hide it there */
+  if (!player.onFoot && player.car && player.car.group){
+    const d = Math.hypot(camPos.x - player.car.x, camPos.z - player.car.z);
+    player.car.group.visible = d > 2.4;
+  }
   camTarget.lerp(new THREE.Vector3(tx, 1.4, tz), k);
   camera.position.copy(camPos);
   camera.lookAt(camTarget);
@@ -809,23 +930,47 @@ function frame(){
     world.waterTex.offset.x += dt * 0.006;
     world.waterTex.offset.y += dt * 0.011;
   }
+  /* the clock tower keeps the real time */
+  if (world.clockTex && performance.now() - clockTick > 15000){
+    clockTick = performance.now();
+    drawClock(world.clockTex.image, new Date());
+    world.clockTex.needsUpdate = true;
+  }
+  if (world.waterStreakTex) world.waterStreakTex.offset.y = (world.waterStreakTex.offset.y - dt * 0.012) % 1;
   for (const f of world.feluccas){
     f.g.position.y = Math.sin(performance.now() / 1400 + f.phase) * 0.25;
     f.g.rotation.z = Math.sin(performance.now() / 1700 + f.phase) * 0.02;
   }
   updateMoon();
   updateDust(dt);
+  if (!player.onFoot && player.car){
+    const cy = player.car.yaw;
+    carLamp.position.set(player.car.x + Math.sin(cy) * 2.4, 3.0, player.car.z + Math.cos(cy) * 2.4);
+    carLamp.intensity = 16;
+  } else carLamp.intensity = 0;
+  fx.update(dt, player.onFoot ? null : player.car, {
+    braking: !!input.brake,
+    gas: !!input.gas,
+    slip: player.onFoot ? 0 : (player.car.slip || 0),
+    offRoad: !player.onFoot && !!player.car.offRoad
+  });
   /* directional fog tint: looking south into the city warms and lifts the
      fog; looking north over the Nile it goes darker and bluer */
   camera.getWorldDirection(_camFwd);
   _fogTarget.lerpColors(FOG_RIVER, FOG_CITY, THREE.MathUtils.clamp(0.5 + _camFwd.z * 0.5, 0, 1));
   scene.fog.color.lerp(_fogTarget, 1 - Math.exp(-2 * dt));
   // engine sound
+  /* engine note: it climbs through five gears and drops on each change */
   if (actx && engineGain){
     const spd = player.onFoot ? 0 : Math.abs(player.car.speed);
-    const target = muted ? 0 : (player.onFoot ? 0 : 0.02 + spd * 0.0012);
-    engineGain.gain.value += (target - engineGain.gain.value) * 0.1;
-    engineOsc.frequency.value = 55 + spd * 3.4;
+    const span = 6.6;
+    const gear = Math.min(4, Math.floor(spd / span));
+    const inGear = Math.min(1, (spd - gear * span) / span);
+    const rpm = 820 + inGear * 3100 + (input.gas ? 220 : 0);
+    const target = (muted || player.onFoot) ? 0 : 0.010 + (input.gas ? 0.028 : 0.006) + spd * 0.0005;
+    engineGain.gain.value += (target - engineGain.gain.value) * 0.08;
+    const f = rpm / 60 * 2;
+    engineOsc.frequency.value += (f - engineOsc.frequency.value) * 0.15;
   }
 
   renderer.render(scene, camera);
@@ -849,9 +994,10 @@ window.__G = {
   get player(){ return player; },
   get cars(){ return cars; },
   get missionIndex(){ return missionIndex; },
+  get engineFreq(){ return engineOsc ? engineOsc.frequency.value : 0; },
   input, toggleVehicle, world, crime, policeCars,
   setInput(k, v){ input[k] = v; },
-  teleport(x, z, yaw){ if (player.car){ player.car.x = x; player.car.z = z; player.car.yaw = yaw; player.car.speed = 0; } }
+  teleport(x, z, yaw){ if (player.car){ player.car.x = x; player.car.z = z; player.car.yaw = yaw; player.car.speed = 0; player.car.vx = 0; player.car.vz = 0; player.car.vLat = 0; player.car.yawRate = 0; player.car.steerAngle = 0; } }
 };
 
 frame();

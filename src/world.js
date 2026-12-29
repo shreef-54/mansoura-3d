@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Builder, C } from './build.js';
 import {
   facadeTextures, shopAtlas, shopEmissive, asphaltTexture, asphaltRoughnessTexture, pavementTexture, waterTexture,
+  waterStreakTexture, farBankLightsTexture,
   streetSignTexture, billboardTexture, clockTexture, mulberry32, skyTexture
 } from './tex.js';
 
@@ -82,6 +83,63 @@ export function buildWorld(scene, onProgress = () => {}){
   const TINTS = ['#ffffff', '#f7f2e8', '#f2ece0', '#efe6d8', '#fbf7ef'];
 
   const AWNING = ['#c0392b', '#1f6b4a', '#2b4b8f', '#d4a017', '#7a2f6b', '#2f6f7a'];
+  /* Street-level props in front of the shops: the things he would recognise
+     from his own street. All plain boxes merged into the existing meshes, so
+     no extra draw calls. */
+  /* One prop per sign in the shop atlas, so the thing outside matches the
+     name above it (a green cross only ever hangs over a صيدلية). Order is the
+     order of SHOP_NAMES in tex.js. */
+  const PROP_FOR_CELL = ['koshary', 'pharmacy', 'baqala', 'mobile', 'koshary', 'foul', null, 'barber'];
+  const propSpots = [];
+  function streetProp(kind, x, z, nx, nz){
+    propSpots.push({ kind, x: x + nx * 1.2, z: z + nz * 1.2, nx, nz });
+    const ax = nz !== 0 ? 1 : 0, az = nz !== 0 ? 0 : 1;
+    const put = (aOff, y, dOff, alen, depth, h, col) => {
+      solid.box(x + ax * aOff + nx * dOff, y + h / 2, z + az * aOff + nz * dOff,
+        ax ? alen : depth, h, az ? alen : depth, C(col));
+    };
+    const lit = (aOff, y, dOff, alen, depth, h, col) => {
+      glow.box(x + ax * aOff + nx * dOff, y + h / 2, z + az * aOff + nz * dOff,
+        ax ? alen : depth, h, az ? alen : depth, C(col));
+    };
+    if (kind === 'koshary'){
+      put(0, 0, 0.75, 1.9, 0.75, 0.95, '#8a5a2b');
+      put(-0.55, 0.95, 0.75, 0.5, 0.5, 0.42, '#b9bec4');
+      put(0.05, 0.95, 0.75, 0.5, 0.5, 0.42, '#a8aeb5');
+      put(0.62, 0.95, 0.75, 0.34, 0.34, 0.2, '#d9d2c4');
+      lit(0, 1.95, 0.78, 1.7, 0.06, 0.34, '#ffdca8');
+    } else if (kind === 'foul'){
+      put(0, 0, 0.8, 1.5, 0.7, 0.88, '#2f6f7a');
+      put(0, 0.88, 0.8, 1.1, 0.55, 0.5, '#cfe8ea');
+      lit(0, 0.95, 1.06, 1.0, 0.05, 0.36, '#ffe6b0');
+      put(-1.15, 0, 0.7, 0.34, 0.34, 0.45, '#7a5230');
+      put(1.15, 0, 0.7, 0.34, 0.34, 0.45, '#7a5230');
+    } else if (kind === 'mobile'){
+      put(0, 0, 0.7, 1.7, 0.45, 0.95, '#3a3f46');
+      lit(0, 0.95, 0.62, 1.6, 0.3, 0.7, '#bfe0ff');
+      put(-0.5, 1.65, 0.62, 0.16, 0.16, 0.3, '#20242a');
+      put(0.0, 1.65, 0.62, 0.16, 0.16, 0.3, '#20242a');
+      put(0.5, 1.65, 0.62, 0.16, 0.16, 0.3, '#20242a');
+    } else if (kind === 'pharmacy'){
+      /* the green cross, lit, above the door */
+      lit(0, 3.10, 0.40, 0.30, 0.12, 1.30, '#22c55e');
+      lit(0, 3.60, 0.40, 1.30, 0.12, 0.30, '#22c55e');
+      put(0, 0, 0.65, 1.2, 0.4, 0.85, '#e8e6de');
+    } else if (kind === 'baqala'){
+      put(-0.7, 0, 0.75, 0.5, 0.42, 0.38, '#c98b3a');
+      put(-0.15, 0, 0.75, 0.5, 0.42, 0.38, '#c98b3a');
+      put(-0.7, 0.38, 0.75, 0.5, 0.42, 0.38, '#3a7d4f');
+      put(0.55, 0, 0.75, 0.42, 0.42, 0.55, '#d8cfa8');
+      lit(0, 1.9, 0.32, 1.4, 0.06, 0.3, '#ffe0a0');
+    } else if (kind === 'barber'){
+      put(0, 0, 0.5, 0.16, 0.16, 1.05, '#e8e6de');
+      put(0, 1.05, 0.5, 0.16, 0.16, 0.35, '#c0392b');
+      put(0, 1.40, 0.5, 0.16, 0.16, 0.35, '#f4f1ea');
+      put(0, 1.75, 0.5, 0.16, 0.16, 0.35, '#2b4b8f');
+      put(-0.9, 0, 0.7, 0.36, 0.36, 0.45, '#5c4632');
+      put(0.9, 0, 0.7, 0.36, 0.36, 0.45, '#5c4632');
+    }
+  }
   function shopCell(i){
     return [ (i % 4) * 0.25, i < 4 ? 0.5 : 0.0, (i % 4) * 0.25 + 0.25, i < 4 ? 1.0 : 0.5 ];
   }
@@ -102,12 +160,19 @@ export function buildWorld(scene, onProgress = () => {}){
         const bw = f.axis === 'x' ? unit : 0.2;
         const bd = f.axis === 'x' ? 0.2 : unit;
         if (hasShops){
-          shop.box(px, 1.9, pz, bw, 3.8, bd, [1, 1, 1], { cell: shopCell(Math.floor(rnd() * 8)) });
+          const cell = Math.floor(rnd() * 8);
+          shop.box(px, 1.9, pz, bw, 3.8, bd, [1, 1, 1], { cell: shopCell(cell) });
           if (rnd() > 0.45){
             const ac = AWNING[Math.floor(rnd() * AWNING.length)];
             const ox = f.axis === 'x' ? px : f.x + (f.x > cx ? 0.9 : -0.9);
             const oz = f.axis === 'x' ? f.z + f.nz * 0.9 : pz;
             solid.box(ox, 3.62, oz, f.axis === 'x' ? unit * 0.92 : 1.7, 0.12, f.axis === 'x' ? 1.7 : unit * 0.92, C(ac));
+          }
+          if (rnd() > 0.72){
+            const nx = f.axis === 'x' ? 0 : (f.x > cx ? 1 : -1);
+            const nz = f.axis === 'x' ? f.nz : 0;
+            const pk = PROP_FOR_CELL[cell];
+            if (pk) streetProp(pk, px, pz, nx, nz);
           }
         } else {
           solid.box(px, 1.9, pz, f.axis === 'x' ? bw : 0.24, 3.8, f.axis === 'x' ? 0.24 : bd, C('#d9d2c2'));
@@ -338,6 +403,7 @@ export function buildWorld(scene, onProgress = () => {}){
 
   /* ---------------- clock tower (برج الساعة) ---------------- */
   const TWX = -60, TWZ = CORNICHE_Z - HALF - 26;
+  let clockTexOut = null;
   (function clockTower(){
     const stone = C('#e8dfc8'), stone2 = C('#d8cdb0'), trim = C('#c9bda0'), dark = C('#3a3f46');
     // plinth
@@ -367,6 +433,7 @@ export function buildWorld(scene, onProgress = () => {}){
     solid.prism(TWX, 27.9, TWZ, 0.35, 0.05, 2.6, 6, C('#d4af37'), 0, C('#d4af37'));
     // clock faces
     const ct = clockTexture();
+    clockTexOut = ct;
     const cm = new THREE.MeshStandardMaterial({
       map: ct, roughness: 0.4, metalness: 0.0,
       emissive: 0xffffff, emissiveMap: ct, emissiveIntensity: 0.8
@@ -400,18 +467,43 @@ export function buildWorld(scene, onProgress = () => {}){
   })();
 
   /* ---------------- Nile ---------------- */
+  /* dark water with a thin additive sheet of city-light streaks over it; the
+     streaks are what makes it read as a river at night instead of a slab */
   const waterGeo = new THREE.PlaneGeometry(1600, 330, 1, 1);
   const waterTex = waterTexture();
   const waterMat = new THREE.MeshStandardMaterial({
-    map: waterTex, color: 0xd8e6ee, roughness: 0.13, metalness: 0.0, envMapIntensity: 1.15
+    map: waterTex, color: 0x11242e, roughness: 0.34, metalness: 0.0, envMapIntensity: 0.45
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.12, WATER_Z - 165);
   scene.add(water);
 
-  // far bank
+  const waterStreakTex = waterStreakTexture();
+  const streaks = new THREE.Mesh(
+    new THREE.PlaneGeometry(1600, 330),
+    new THREE.MeshBasicMaterial({
+      map: waterStreakTex, transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, opacity: 1.0
+    })
+  );
+  streaks.rotation.x = -Math.PI / 2;
+  streaks.position.set(0, 0.02, WATER_Z - 165);
+  streaks.renderOrder = 1;
+  scene.add(streaks);
+
+  // far bank, with the city's lights strung along it
   solid.box(0, 1.5, WATER_Z - 330, 1600, 3, 90, C('#8d8a78'));
+  const bankLights = new THREE.Mesh(
+    new THREE.PlaneGeometry(1600, 30),
+    new THREE.MeshBasicMaterial({
+      map: farBankLightsTexture(), transparent: true,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  bankLights.position.set(0, 12, WATER_Z - 336);
+  bankLights.renderOrder = 1;
+  scene.add(bankLights);
   for (let i = 0; i < 30; i++){
     const bx = -750 + i * 52 + rnd() * 20;
     solid.box(bx, 10 + rnd() * 18, WATER_Z - 350 - rnd() * 50, 26 + rnd() * 26, 18 + rnd() * 30, 26, C('#9b968a'));
@@ -500,5 +592,5 @@ export function buildWorld(scene, onProgress = () => {}){
   const bounds = { x0: -CITY - 6, x1: CITY + 6, z0: WATER_Z + 2.2, z1: CITY + 6 };
 
   onProgress(1);
-  return { colliders, stops, blockRects, water, waterTex, feluccas, bounds };
+  return { colliders, stops, blockRects, water, waterTex, waterStreakTex, clockTex: clockTexOut, feluccas, propSpots, bounds };
 }
