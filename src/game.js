@@ -138,9 +138,9 @@ const pedGeo = (() => {
   const g2 = new THREE.BoxGeometry(0.24, 0.7, 0.24);
   const g3 = new THREE.SphereGeometry(0.15, 8, 6);
   const mats = [
-    new THREE.MeshLambertMaterial({ color: 0x2f3a45 }),
-    new THREE.MeshLambertMaterial({ color: 0x1b232c }),
-    new THREE.MeshLambertMaterial({ color: 0xc99b6e })
+    new THREE.MeshStandardMaterial({ color: 0x2f3a45, roughness: 0.9, metalness: 0.0 }),
+    new THREE.MeshStandardMaterial({ color: 0x1b232c, roughness: 0.9, metalness: 0.0 }),
+    new THREE.MeshStandardMaterial({ color: 0xc99b6e, roughness: 0.75, metalness: 0.0 })
   ];
   const parts = [[g1, mats[0], 0.95], [g2, mats[1], 0.42], [g3, mats[2], 1.55]];
   const geos = [];

@@ -103,10 +103,15 @@ const FACADE_PALETTES = [
   { wall: '#c2b7a4', trim: '#a89d8a', glass: '#556878', shut: '#6d5744' }
 ];
 
-export function facadeTexture(variant, seed){
+/* Draws the facade colour map and its emissive map together: the emissive
+   canvas is black except for the lit windows, which glow warm (or cool for
+   the odd TV-lit room). Some windows are drawn lit on the colour map too. */
+export function facadeTextures(variant, seed){
   const p = FACADE_PALETTES[variant % FACADE_PALETTES.length];
   const r = mulberry32(seed);
   const c = cv(256, 256), x = c.getContext('2d');
+  const ce = cv(256, 256), xe = ce.getContext('2d');
+  xe.fillStyle = '#000'; xe.fillRect(0, 0, 256, 256);
 
   x.fillStyle = p.wall; x.fillRect(0, 0, 256, 256);
   // grime
@@ -133,18 +138,44 @@ export function facadeTexture(variant, seed){
   // two windows
   const winY = hasBalcony ? 46 : 62;
   const winH = hasBalcony ? 140 : 150;
+  const WARM_MAP = ['#d98f3e', '#f7b95c', '#ffcf8a'];
+  const WARM_EMI = ['#8a5416', '#d99a3a', '#ffcf8a'];
+  const COOL_MAP = ['#7d99ad', '#a9c6d8', '#d9edf7'];
+  const COOL_EMI = ['#2e4a5e', '#5f849e', '#a9cfe2'];
   for (let k = 0; k < 2; k++){
     const wx = k === 0 ? 26 : 148;
     const ww = 82;
     x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(wx - 3, winY - 3, ww + 6, winH + 6);
     x.fillStyle = '#f2ede2'; x.fillRect(wx - 2, winY - 2, ww + 4, winH + 4);
-    const g = x.createLinearGradient(wx, winY, wx + ww, winY + winH);
-    g.addColorStop(0, p.glass); g.addColorStop(0.5, '#33414f'); g.addColorStop(1, p.glass);
-    x.fillStyle = g; x.fillRect(wx, winY, ww, winH);
+    const litRoll = r();
+    const lit = litRoll > 0.60;
+    if (lit){
+      const tier = r() < 0.45 ? 0 : (r() < 0.72 ? 1 : 2);
+      const warm = r() > 0.22;
+      const cols = warm ? WARM_MAP : COOL_MAP;
+      const g = x.createLinearGradient(wx, winY, wx + ww, winY + winH);
+      g.addColorStop(0, cols[tier]); g.addColorStop(0.5, cols[2]); g.addColorStop(1, cols[tier]);
+      x.fillStyle = g; x.fillRect(wx, winY, ww, winH);
+      const ec = warm ? WARM_EMI : COOL_EMI;
+      const eg = xe.createLinearGradient(wx, winY, wx + ww, winY + winH);
+      eg.addColorStop(0, ec[tier]); eg.addColorStop(0.5, ec[2]); eg.addColorStop(1, ec[tier]);
+      xe.fillStyle = eg; xe.fillRect(wx, winY, ww, winH);
+    } else {
+      const g = x.createLinearGradient(wx, winY, wx + ww, winY + winH);
+      g.addColorStop(0, p.glass); g.addColorStop(0.5, '#33414f'); g.addColorStop(1, p.glass);
+      x.fillStyle = g; x.fillRect(wx, winY, ww, winH);
+    }
     // mullion
     x.fillStyle = 'rgba(240,235,225,.75)';
     x.fillRect(wx + ww / 2 - 2, winY, 4, winH);
     x.fillRect(wx, winY + winH * 0.42, ww, 4);
+    if (lit){
+      xe.fillStyle = 'rgba(16,10,4,.9)';
+      xe.fillRect(wx + ww / 2 - 2, winY, 4, winH);
+      xe.fillRect(wx, winY + winH * 0.42, ww, 4);
+      xe.fillRect(wx, winY, ww, 5); xe.fillRect(wx, winY + winH - 5, ww, 5);
+      xe.fillRect(wx, winY, 5, winH); xe.fillRect(wx + ww - 5, winY, 5, winH);
+    }
     // shutters on some
     if (r() > 0.5){
       x.fillStyle = p.shut;
@@ -175,7 +206,11 @@ export function facadeTexture(variant, seed){
       x.fillRect(cx2, ly, 20, 26 + r() * 12);
     }
   }
-  return mkTex(c, 1, 1);
+  return { map: mkTex(c, 1, 1), emissiveMap: mkTex(ce, 1, 1) };
+}
+
+export function facadeTexture(variant, seed){
+  return facadeTextures(variant, seed).map;
 }
 
 /* ---------- shopfront atlas: 4 x 2 cells of 512x256 ---------- */
@@ -222,6 +257,44 @@ export function shopAtlas(){
     // door frame
     x.strokeStyle = '#1a1d22'; x.lineWidth = 6;
     x.strokeRect(cx0 + 12, cy0 + 90, 488, 154);
+  }
+  return mkTex(c, 1, 1);
+}
+
+/* Emissive twin of shopAtlas(): black except the sign band (bright, so the
+   Arabic name glows) and the glass of open shops (warm interior light).
+   The shutter/open decision must match shopAtlas(), which draws one rnd()
+   call per cell from seed 41 — keep the sequences in lockstep. */
+export function shopEmissive(){
+  const c = cv(2048, 512), x = c.getContext('2d');
+  const r = mulberry32(41);
+  const signCols = ['#b8352f', '#1f6b4a', '#1d4e89', '#c07a1e', '#7a2f6b', '#2b2b2b', '#166b6b', '#a63d2a'];
+  x.fillStyle = '#000'; x.fillRect(0, 0, 2048, 512);
+  for (let i = 0; i < 8; i++){
+    const cx0 = (i % 4) * 512, cy0 = Math.floor(i / 4) * 256;
+    const shutter = r() > 0.45; // keep in sync with shopAtlas()
+    // glowing sign band
+    x.fillStyle = signCols[i % signCols.length];
+    x.fillRect(cx0, cy0, 512, 78);
+    x.fillStyle = 'rgba(255,255,255,.95)';
+    x.font = `700 46px ${AR_FONT}`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.direction = 'rtl';
+    x.fillText(SHOP_NAMES[i], cx0 + 256, cy0 + 40);
+    if (shutter) continue;
+    // open shop: warm interior glow
+    const g = x.createLinearGradient(cx0, cy0 + 92, cx0, cy0 + 242);
+    g.addColorStop(0, '#ffdf9e'); g.addColorStop(0.55, '#e8a94e'); g.addColorStop(1, '#9a6526');
+    x.fillStyle = g; x.fillRect(cx0 + 14, cy0 + 92, 484, 150);
+    x.fillStyle = 'rgba(255,246,214,.65)';
+    x.fillRect(cx0 + 30, cy0 + 104, 130, 90);
+    x.fillRect(cx0 + 350, cy0 + 104, 130, 90);
+    // shelf silhouettes against the light
+    x.fillStyle = 'rgba(40,24,10,.55)';
+    x.fillRect(cx0 + 200, cy0 + 96, 8, 146);
+    x.fillRect(cx0 + 304, cy0 + 96, 8, 146);
+    x.fillRect(cx0 + 60, cy0 + 170, 390, 10);
+    x.fillRect(cx0 + 60, cy0 + 205, 390, 10);
   }
   return mkTex(c, 1, 1);
 }
