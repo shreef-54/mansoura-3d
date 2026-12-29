@@ -339,6 +339,7 @@ export function buildWorld(scene, onProgress = () => {}){
 
   /* ---------------- clock tower (برج الساعة) ---------------- */
   const TWX = -60, TWZ = CORNICHE_Z - HALF - 26;
+  let clockTexOut = null;
   (function clockTower(){
     const stone = C('#e8dfc8'), stone2 = C('#d8cdb0'), trim = C('#c9bda0'), dark = C('#3a3f46');
     // plinth
@@ -368,6 +369,7 @@ export function buildWorld(scene, onProgress = () => {}){
     solid.prism(TWX, 27.9, TWZ, 0.35, 0.05, 2.6, 6, C('#d4af37'), 0, C('#d4af37'));
     // clock faces
     const ct = clockTexture();
+    clockTexOut = ct;
     const cm = new THREE.MeshStandardMaterial({
       map: ct, roughness: 0.4, metalness: 0.0,
       emissive: 0xffffff, emissiveMap: ct, emissiveIntensity: 0.8
@@ -526,5 +528,5 @@ export function buildWorld(scene, onProgress = () => {}){
   const bounds = { x0: -CITY - 6, x1: CITY + 6, z0: WATER_Z + 2.2, z1: CITY + 6 };
 
   onProgress(1);
-  return { colliders, stops, blockRects, water, waterTex, waterStreakTex, feluccas, bounds };
+  return { colliders, stops, blockRects, water, waterTex, waterStreakTex, clockTex: clockTexOut, feluccas, bounds };
 }

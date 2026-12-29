@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, ROADS, HALF, CORNICHE_Z, CITY } from './world.js';
 import { makeCar, CAR_TYPES } from './cars.js';
-import { skyTexture } from './tex.js';
+import { skyTexture, drawClock } from './tex.js';
 import { createFx } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -529,7 +529,7 @@ const FOOT_CAM = { back: 5.8, up: 3.4, look: 9 };
 
 /* ---------------- loop ---------------- */
 const clock = new THREE.Clock();
-let frames = 0, fpsT = 0, fps = 60;
+let frames = 0, fpsT = 0, fps = 60, clockTick = 0;
 let started = false;
 
 const MAX_H = 720; /* internal render height cap; the browser upscales to the CSS size */
@@ -800,6 +800,12 @@ function updateCamera(dt){
   if (!camInit){ camPos.copy(desired); camTarget.set(tx, 1.2, tz); camInit = true; }
   const k = 1 - Math.exp(-7 * dt);
   camPos.lerp(desired, k);
+  /* when a wall behind the car forces the camera in close it can end up
+     inside the body and fill the screen with a grey slab: hide it there */
+  if (!player.onFoot && player.car && player.car.group){
+    const d = Math.hypot(camPos.x - player.car.x, camPos.z - player.car.z);
+    player.car.group.visible = d > 3.3;
+  }
   camTarget.lerp(new THREE.Vector3(tx, 1.4, tz), k);
   camera.position.copy(camPos);
   camera.lookAt(camTarget);
@@ -913,6 +919,12 @@ function frame(){
   if (world.waterTex){
     world.waterTex.offset.x += dt * 0.006;
     world.waterTex.offset.y += dt * 0.011;
+  }
+  /* the clock tower keeps the real time */
+  if (world.clockTex && performance.now() - clockTick > 15000){
+    clockTick = performance.now();
+    drawClock(world.clockTex.image, new Date());
+    world.clockTex.needsUpdate = true;
   }
   if (world.waterStreakTex) world.waterStreakTex.offset.y = (world.waterStreakTex.offset.y - dt * 0.012) % 1;
   for (const f of world.feluccas){

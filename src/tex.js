@@ -537,8 +537,12 @@ export function billboardTexture(title, sub){
 }
 
 /* ---------- clock face ---------- */
-export function clockTexture(){
-  const c = cv(256, 256), x = c.getContext('2d');
+export function drawClock(c, date){
+  const x = c.getContext('2d');
+  const S = c.width, k = S / 256;
+  x.save();
+  x.clearRect(0, 0, S, S);
+  x.scale(k, k);
   x.fillStyle = '#f6f2e6'; x.beginPath(); x.arc(128, 128, 124, 0, 7); x.fill();
   x.strokeStyle = '#20242a'; x.lineWidth = 8; x.beginPath(); x.arc(128, 128, 120, 0, 7); x.stroke();
   x.fillStyle = '#20242a';
@@ -548,10 +552,24 @@ export function clockTexture(){
     x.fillRect(-4, -110, 8, 22);
     x.restore();
   }
-  x.strokeStyle = '#1a1d22'; x.lineCap = 'round';
-  x.lineWidth = 10; x.beginPath(); x.moveTo(128, 128); x.lineTo(128, 60); x.stroke();
-  x.lineWidth = 7; x.beginPath(); x.moveTo(128, 128); x.lineTo(182, 150); x.stroke();
+  /* the hands follow the clock on his phone, so the tower shows the real time */
+  const hh = (date.getHours() % 12) + date.getMinutes() / 60 + date.getSeconds() / 3600;
+  const mm = date.getMinutes() + date.getSeconds() / 60;
+  const hand = (angle, len, width) => {
+    x.strokeStyle = '#1a1d22'; x.lineCap = 'round'; x.lineWidth = width;
+    x.beginPath(); x.moveTo(128, 128);
+    x.lineTo(128 + Math.sin(angle) * len, 128 - Math.cos(angle) * len);
+    x.stroke();
+  };
+  hand(hh / 12 * Math.PI * 2, 62, 10);
+  hand(mm / 60 * Math.PI * 2, 88, 7);
   x.fillStyle = '#1a1d22'; x.beginPath(); x.arc(128, 128, 9, 0, 7); x.fill();
+  x.restore();
+}
+
+export function clockTexture(){
+  const c = cv(256, 256);
+  drawClock(c, new Date());
   return mkTex(c, 1, 1);
 }
 
