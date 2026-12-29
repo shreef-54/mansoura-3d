@@ -959,11 +959,17 @@ function frame(){
   _fogTarget.lerpColors(FOG_RIVER, FOG_CITY, THREE.MathUtils.clamp(0.5 + _camFwd.z * 0.5, 0, 1));
   scene.fog.color.lerp(_fogTarget, 1 - Math.exp(-2 * dt));
   // engine sound
+  /* engine note: it climbs through five gears and drops on each change */
   if (actx && engineGain){
     const spd = player.onFoot ? 0 : Math.abs(player.car.speed);
-    const target = muted ? 0 : (player.onFoot ? 0 : 0.02 + spd * 0.0012);
-    engineGain.gain.value += (target - engineGain.gain.value) * 0.1;
-    engineOsc.frequency.value = 55 + spd * 3.4;
+    const span = 6.6;
+    const gear = Math.min(4, Math.floor(spd / span));
+    const inGear = Math.min(1, (spd - gear * span) / span);
+    const rpm = 820 + inGear * 3100 + (input.gas ? 220 : 0);
+    const target = (muted || player.onFoot) ? 0 : 0.010 + (input.gas ? 0.028 : 0.006) + spd * 0.0005;
+    engineGain.gain.value += (target - engineGain.gain.value) * 0.08;
+    const f = rpm / 60 * 2;
+    engineOsc.frequency.value += (f - engineOsc.frequency.value) * 0.15;
   }
 
   renderer.render(scene, camera);
@@ -987,6 +993,7 @@ window.__G = {
   get player(){ return player; },
   get cars(){ return cars; },
   get missionIndex(){ return missionIndex; },
+  get engineFreq(){ return engineOsc ? engineOsc.frequency.value : 0; },
   input, toggleVehicle, world, crime, policeCars,
   setInput(k, v){ input[k] = v; },
   teleport(x, z, yaw){ if (player.car){ player.car.x = x; player.car.z = z; player.car.yaw = yaw; player.car.speed = 0; player.car.vx = 0; player.car.vz = 0; player.car.vLat = 0; player.car.yawRate = 0; player.car.steerAngle = 0; } }
