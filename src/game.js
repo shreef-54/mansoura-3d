@@ -950,6 +950,7 @@ function frame(){
   } else carLamp.intensity = 0;
   fx.update(dt, player.onFoot ? null : player.car, {
     braking: !!input.brake,
+    gas: !!input.gas,
     slip: player.onFoot ? 0 : (player.car.slip || 0),
     offRoad: !player.onFoot && !!player.car.offRoad
   });

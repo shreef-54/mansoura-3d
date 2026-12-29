@@ -135,6 +135,34 @@ export function createFx(scene){
     dIdx = (dIdx + 1) % DN;
   }
 
+  /* ---- exhaust ---- */
+  const EN = 44;
+  const ePos = new Float32Array(EN * 3);
+  const eVel = new Float32Array(EN * 3);
+  const eLife = new Float32Array(EN);
+  for (let i = 0; i < EN; i++) ePos[i * 3 + 1] = -100;
+  const eGeo = new THREE.BufferGeometry();
+  eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3).setUsage(THREE.DynamicDrawUsage));
+  const exhaust = new THREE.Points(eGeo, new THREE.PointsMaterial({
+    map: dotTexture(), size: 1.3, transparent: true, opacity: 0.20,
+    depthWrite: false, color: 0x9a9a9a, sizeAttenuation: true
+  }));
+  exhaust.frustumCulled = false;
+  scene.add(exhaust);
+  let eIdx = 0, eTimer = 0;
+
+  function spawnExhaust(x, z, yaw){
+    const o = eIdx * 3;
+    ePos[o] = x;
+    ePos[o + 1] = 0.26;
+    ePos[o + 2] = z;
+    eVel[o] = Math.sin(yaw) * 1.4 + (Math.random() - 0.5) * 0.5;
+    eVel[o + 1] = 0.25 + Math.random() * 0.3;
+    eVel[o + 2] = Math.cos(yaw) * 1.4 + (Math.random() - 0.5) * 0.5;
+    eLife[eIdx] = 0.5 + Math.random() * 0.4;
+    eIdx = (eIdx + 1) % EN;
+  }
+
   let t = 0;
   function update(dt, car, st){
     t += dt;
@@ -173,6 +201,21 @@ export function createFx(scene){
         lastWheel[0] = lastWheel[1] = null;
       }
 
+      /* exhaust: a puff when he pulls away or stands on it */
+      if (st.gas && Math.abs(car.speed) < 12){
+        eTimer -= dt;
+        if (eTimer <= 0){
+          eTimer = 0.055;
+          const f = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) };
+          const r = { x: -f.z, z: f.x };
+          spawnExhaust(
+            car.x - f.x * (car.len * 0.5 + 0.05) - r.x * 0.35,
+            car.z - f.z * (car.len * 0.5 + 0.05) - r.z * 0.35,
+            car.yaw
+          );
+        }
+      }
+
       /* dust off the tarmac */
       if (st.offRoad && Math.abs(car.speed) > 5 && Math.random() < 0.7){
         const f = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) };
@@ -192,6 +235,19 @@ export function createFx(scene){
       if (dLife[i] <= 0) dPos[o + 1] = -100;
     }
     dGeo.attributes.position.needsUpdate = true;
+
+    /* advance exhaust */
+    for (let i = 0; i < EN; i++){
+      if (eLife[i] <= 0) continue;
+      eLife[i] -= dt;
+      const o = i * 3;
+      ePos[o] += eVel[o] * dt;
+      ePos[o + 1] += eVel[o + 1] * dt;
+      ePos[o + 2] += eVel[o + 2] * dt;
+      eVel[o + 1] -= 0.15 * dt;
+      if (eLife[i] <= 0) ePos[o + 1] = -100;
+    }
+    eGeo.attributes.position.needsUpdate = true;
   }
 
   return { update, pushSkid };
