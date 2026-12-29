@@ -32,6 +32,28 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3d6, 1.15);
 sun.position.set(-120, 160, 90);
 scene.add(sun);
+/* the one shadow-casting light (step 5): 2048 map over a tight ortho box
+   that follows the player, so texels stay ~6cm where it matters */
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -58; sun.shadow.camera.right = 58;
+sun.shadow.camera.top = 58; sun.shadow.camera.bottom = -58;
+sun.shadow.camera.near = 20; sun.shadow.camera.far = 340;
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.35;
+sun.shadow.radius = 2;
+scene.add(sun.target);
+const SUN_OFF = new THREE.Vector3(-70, 120, -45); /* high, over the Nile side */
+function updateSun(){
+  const px = player.onFoot ? player.fx : player.car.x;
+  const pz = player.onFoot ? player.fz : player.car.z;
+  const sx = Math.round(px), sz = Math.round(pz); /* 1m snap calms shadow shimmer */
+  sun.position.set(sx + SUN_OFF.x, SUN_OFF.y, sz + SUN_OFF.z);
+  sun.target.position.set(sx, 0, sz);
+}
 const fill = new THREE.DirectionalLight(0xcfe0ee, 0.35);
 fill.position.set(120, 80, -140);
 scene.add(fill);
@@ -169,11 +191,7 @@ const pedGeo = (() => {
 })();
 const peds = [];
 function addPed(x, z){
-  const mesh = new THREE.Group();
-  for (const { gg, m } of pedGeo) mesh.add(new THREE.Mesh(gg, m));
-  mesh.position.set(x, 0.18, z);
-  scene.add(mesh);
-  peds.push({ mesh, x, z, yaw: Math.random() * 6.28, speed: 0.6 + Math.random() * 0.7, t: Math.random() * 6.28 });
+  peds.push({ index: peds.length, x, z, yaw: Math.random() * 6.28, speed: 0.6 + Math.random() * 0.7, t: Math.random() * 6.28 });
 }
 function spawnPeds(n){
   for (let i = 0; i < n; i++){
@@ -192,6 +210,30 @@ function spawnPeds(n){
   }
 }
 spawnPeds(34);
+
+/* all pedestrians share three InstancedMeshes (torso/legs/head) instead of
+   ~150 small meshes — same look, three draw calls */
+const pedMeshes = pedGeo.map(({ gg, m }) => {
+  const im = new THREE.InstancedMesh(gg, m, peds.length);
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  im.frustumCulled = false;
+  scene.add(im);
+  return im;
+});
+const _pedMtx = new THREE.Matrix4();
+const _pedQ = new THREE.Quaternion();
+const _pedE = new THREE.Euler();
+const _pedV = new THREE.Vector3();
+const _pedS = new THREE.Vector3(1, 1, 1);
+function setPedMatrix(p, dead = false){
+  _pedE.set(0, p.yaw, 0); _pedQ.setFromEuler(_pedE);
+  _pedV.set(p.x, 0.18 + Math.abs(Math.sin(p.t * 5)) * 0.05, p.z);
+  _pedS.setScalar(dead ? 0 : 1);
+  _pedMtx.compose(_pedV, _pedQ, _pedS);
+  for (const im of pedMeshes) im.setMatrixAt(p.index, _pedMtx);
+}
+for (const p of peds) setPedMatrix(p);
+for (const im of pedMeshes) im.instanceMatrix.needsUpdate = true;
 
 /* ---------------- police ---------------- */
 let wanted = 0, lastCrime = 0, lastSpawn = 0;
@@ -559,7 +601,7 @@ function updatePeds(dt){
       const d2 = (p.x - pc.x) ** 2 + (p.z - pc.z) ** 2;
       if (d2 < 5.3){
         p.dead = true;
-        p.mesh.visible = false;
+        setPedMatrix(p, true);
         crime(1);
         toast('خبطت واحد! الشرطة جاية');
         continue;
@@ -569,9 +611,9 @@ function updatePeds(dt){
     const nz = p.z + Math.cos(p.yaw) * p.speed * dt;
     if (hit(nx, nz, 0.4) || Math.abs(nx) > CITY || Math.abs(nz) > CITY){ p.yaw += Math.PI * 0.7; }
     else { p.x = nx; p.z = nz; }
-    p.mesh.position.set(p.x, 0.18 + Math.abs(Math.sin(p.t * 5)) * 0.05, p.z);
-    p.mesh.rotation.y = p.yaw;
+    setPedMatrix(p);
   }
+  for (const im of pedMeshes) im.instanceMatrix.needsUpdate = true;
 }
 
 function updateCamera(dt){
@@ -720,6 +762,7 @@ function frame(){
     f.g.position.y = Math.sin(performance.now() / 1400 + f.phase) * 0.25;
     f.g.rotation.z = Math.sin(performance.now() / 1700 + f.phase) * 0.02;
   }
+  updateSun();
   // engine sound
   if (actx && engineGain){
     const spd = player.onFoot ? 0 : Math.abs(player.car.speed);

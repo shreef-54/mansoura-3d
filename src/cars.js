@@ -281,6 +281,7 @@ export function makeCar(key, colorOverride, seed = 1){
 
   const geo = b.build();
   const mesh = new THREE.Mesh(geo, bodyMat);
+  mesh.castShadow = true;
   const group = new THREE.Group();
   group.add(mesh);
 

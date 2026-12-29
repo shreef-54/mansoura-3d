@@ -35,6 +35,7 @@ export function buildWorld(scene, onProgress = () => {}){
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, -0.02, WATER_Z + gDepth / 2);
+  ground.receiveShadow = true;
   scene.add(ground);
 
   /* ---------------- roads ---------------- */
@@ -178,6 +179,7 @@ export function buildWorld(scene, onProgress = () => {}){
         new THREE.MeshStandardMaterial({ color: 0x2e7d5b, roughness: 0.45, metalness: 0.18, envMapIntensity: 0.7 })
       );
       dome.position.set(cx, 10.8, cz);
+      dome.castShadow = true;
       scene.add(dome);
       // minaret
       solid.box(cx + 15, 11, cz - 8, 3.4, 22, 3.4, cream);
@@ -476,12 +478,19 @@ export function buildWorld(scene, onProgress = () => {}){
     });
   });
 
-  const add = (b, mat) => { if (!b.empty){ const m = new THREE.Mesh(b.build(), mat); m.frustumCulled = false; scene.add(m); return m; } return null; };
-  add(solid, solidMat);
-  add(pave, paveMat);
-  add(road, roadMat);
-  add(shop, shopMat);
-  facades.forEach((b, i) => add(b, facadeMats[i]));
+  const add = (b, mat, cast = false, receive = false) => {
+    if (!b.empty){
+      const m = new THREE.Mesh(b.build(), mat);
+      m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = receive;
+      scene.add(m); return m;
+    }
+    return null;
+  };
+  add(solid, solidMat, true, true);
+  add(pave, paveMat, false, true);
+  add(road, roadMat, false, true);
+  add(shop, shopMat, true, true);
+  facades.forEach((b, i) => add(b, facadeMats[i], true, true));
 
   /* bounds */
   const bounds = { x0: -CITY - 6, x1: CITY + 6, z0: WATER_Z + 2.2, z1: CITY + 6 };
