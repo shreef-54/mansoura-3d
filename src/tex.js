@@ -134,7 +134,44 @@ export function asphaltTexture(){
     x.ellipse(r() * 256, r() * 256, 8 + r() * 22, 6 + r() * 16, r() * 3, 0, 7);
     x.fill();
   }
+  // damp patches: darker where the asphalt stays wet
+  for (let i = 0; i < 10; i++){
+    x.fillStyle = `rgba(17,19,23,${0.16 + r() * 0.18})`;
+    x.beginPath();
+    x.ellipse(r() * 256, r() * 256, 14 + r() * 30, 10 + r() * 20, r() * 3, 0, 7);
+    x.fill();
+  }
   return mkTex(c, 1, 1);
+}
+
+/* Roughness variation for the wet road: mostly rough (light grey), with
+   smooth dark patches where water sits, so the sky reflection breaks up
+   and pools instead of looking like a uniform mirror. Stored linear
+   (NoColorSpace) — roughness maps are not sRGB. */
+export function asphaltRoughnessTexture(){
+  const c = cv(256, 256), x = c.getContext('2d');
+  const r = mulberry32(31);
+  x.fillStyle = '#cfcfcf'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3000; i++){
+    const g = 150 + Math.floor(r() * 85);
+    x.fillStyle = `rgba(${g},${g},${g},${0.18 + r() * 0.3})`;
+    x.fillRect(r() * 256, r() * 256, 1 + r() * 2, 1 + r() * 2);
+  }
+  for (let i = 0; i < 9; i++){
+    const px = r() * 256, py = r() * 256, pr = 16 + r() * 30;
+    x.save();
+    x.translate(px, py); x.scale(1, 0.55 + r() * 0.3); x.rotate(r() * 3);
+    const g = x.createRadialGradient(0, 0, 2, 0, 0, pr);
+    g.addColorStop(0, 'rgba(46,46,46,.92)');
+    g.addColorStop(0.65, 'rgba(70,70,70,.55)');
+    g.addColorStop(1, 'rgba(90,90,90,0)');
+    x.fillStyle = g;
+    x.beginPath(); x.arc(0, 0, pr, 0, 7); x.fill();
+    x.restore();
+  }
+  const t = mkTex(c, 1, 1);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
 }
 
 /* ---------- pavement ---------- */

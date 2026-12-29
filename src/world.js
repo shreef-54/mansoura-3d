@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Builder, C } from './build.js';
 import {
-  facadeTextures, shopAtlas, shopEmissive, asphaltTexture, pavementTexture, waterTexture,
+  facadeTextures, shopAtlas, shopEmissive, asphaltTexture, asphaltRoughnessTexture, pavementTexture, waterTexture,
   streetSignTexture, billboardTexture, clockTexture, mulberry32, skyTexture
 } from './tex.js';
 
@@ -458,12 +458,14 @@ export function buildWorld(scene, onProgress = () => {}){
   });
   /* pavement: slightly damp, so a soft sheen rather than a mirror */
   const paveMat  = new THREE.MeshStandardMaterial({
-    map: pavementTexture(), vertexColors: true, roughness: 0.62, metalness: 0.0, envMapIntensity: 0.5
+    map: pavementTexture(), vertexColors: true, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.75
   });
-  /* asphalt: rough and dark for now; the wet treatment (roughness map,
-     stronger env reflection) lands in step 7 */
+  /* wet asphalt: darkened albedo, roughness variation from the roughness
+     map (smooth puddle patches mirror the PMREM sky, rough areas stay
+     matte), and a strong environment reflection. No planar mirror. */
   const roadMat  = new THREE.MeshStandardMaterial({
-    map: asphaltTexture(), vertexColors: true, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.7
+    map: asphaltTexture(), roughnessMap: asphaltRoughnessTexture(), color: 0xa3aab2,
+    vertexColors: true, roughness: 1.0, metalness: 0.0, envMapIntensity: 1.5
   });
   /* shopfronts: lit signs and open interiors glow via the emissive twin */
   const shopMat  = new THREE.MeshStandardMaterial({
